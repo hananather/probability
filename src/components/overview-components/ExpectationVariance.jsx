@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import * as d3 from "../../utils/d3-utils";
-// import ExpectationVarianceWorkedExample from './2-2-2-ExpectationVarianceWorkedExample'; // Component doesn't exist in overview-components
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { 
   VisualizationContainer, 
   VisualizationSection,
@@ -18,12 +18,21 @@ const colorScheme = createColorScheme('probability');
 export default function ExpectationVariance() {
   // probabilities for faces 1–6
   const [probs, setProbs] = useState(Array(6).fill(1 / 6));
-  // debounce probs for worked example to avoid flicker during drag
-  const [displayProbs, setDisplayProbs] = useState(Array(6).fill(1 / 6));
-  useEffect(() => {
-    const handler = setTimeout(() => setDisplayProbs(probs), 300);
-    return () => clearTimeout(handler);
-  }, [probs]);
+  const currentProbabilities = useRef(probs);
+  const rollTimer = useRef(null);
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => () => clearTimeout(rollTimer.current), []);
+
+  function clearRolls() {
+    clearTimeout(rollTimer.current);
+    rollTimer.current = null;
+    setIsRolling(false);
+    setCounts(Array(6).fill(0));
+    expectedDataRef.current = [];
+    varianceDataRef.current = [];
+  }
+
   // observed counts for each face
   const [counts, setCounts] = useState(Array(6).fill(0));
   // batch roll controls
@@ -70,7 +79,7 @@ export default function ExpectationVariance() {
       .attr("fill", "#0a0a0a")
       .style("pointer-events", "none");
 
-    const data = probs.map((p, i) => ({ face: i + 1, value: p }));
+    const data = currentProbabilities.current.map((p, i) => ({ face: i + 1, value: p }));
 
     // Scales include margins directly
     const x = d3.scaleBand()
@@ -202,7 +211,7 @@ export default function ExpectationVariance() {
     };
 
     // Local probabilities for smooth dragging
-    let dragProbs = [...probs];
+    let dragProbs = [...currentProbabilities.current];
     
     // Drag behavior on entire bar group
     barGroups.call(
@@ -210,7 +219,7 @@ export default function ExpectationVariance() {
         .on("start", function(event, d) {
           const group = d3.select(this);
           // Get fresh copy of current probabilities
-          dragProbs = [...probs];
+          dragProbs = [...currentProbabilities.current];
           
           // Remove transitions during drag
           group.selectAll(".bar, .drag-handle")
@@ -239,8 +248,7 @@ export default function ExpectationVariance() {
               updated[i] = newVal;
             } else {
               // Redistribute proportionally
-              const ratio = oldVal === 1 ? (1 - newVal) / 5 : (1 - newVal) / (1 - oldVal);
-              updated[i] = Math.max(0, dragProbs[i] * ratio);
+              updated[i] = oldVal === 1 ? (1 - newVal) / 5 : dragProbs[i] * (1 - newVal) / (1 - oldVal);
             }
             sum += updated[i];
           }
@@ -273,9 +281,11 @@ export default function ExpectationVariance() {
             .attr("opacity", 0.3);
             
           // Only update React state once at the end
-          setProbs(dragProbs);
-          expectedDataRef.current = [];
-          varianceDataRef.current = [];
+          if (dragProbs.some((value, i) => value !== currentProbabilities.current[i])) {
+            clearRolls();
+            currentProbabilities.current = dragProbs;
+            setProbs(dragProbs);
+          }
         })
     );
 
@@ -333,12 +343,12 @@ export default function ExpectationVariance() {
         const group = d3.select(this);
         group.select(".bar")
           .transition()
-          .duration(300)
+          .duration(reducedMotion ? 0 : 180)
           .attr("y", y(probs[i]))
           .attr("height", y(0) - y(probs[i]));
         group.select(".drag-handle")
           .transition()
-          .duration(300)
+          .duration(reducedMotion ? 0 : 180)
           .attr("y", y(probs[i]) - 6);
       });
       
@@ -346,13 +356,13 @@ export default function ExpectationVariance() {
         labelsRef.current.each(function(d, i) {
           d3.select(this)
             .transition()
-            .duration(300)
+            .duration(reducedMotion ? 0 : 180)
             .attr("y", y(probs[i]) - 5)
             .text(`${(probs[i] * 100).toFixed(0)}%`);
         });
       }
     }
-  }, [probs]);
+  }, [probs, reducedMotion]);
 
   // draw convergence plot
   useEffect(() => {
@@ -376,7 +386,7 @@ export default function ExpectationVariance() {
       .domain([0, n])
       .range([margin.left, width - margin.right]);
     
-    const maxY = Math.max(6, d3.max(expectedDataRef.current) || 6, d3.max(varianceDataRef.current) || 6);
+    const maxY = Math.max(6, trueVariance, d3.max(expectedDataRef.current) || 6, d3.max(varianceDataRef.current) || 6);
     const yScale = d3.scaleLinear()
       .domain([0, maxY])
       .range([height - margin.bottom, margin.top]);
@@ -456,65 +466,43 @@ export default function ExpectationVariance() {
       .attr("font-size", "12px")
       .text("Value");
 
-  }, [counts, probs]);
+  }, [counts, trueExpectation, trueVariance]);
 
-  // handle one roll
-  function rollOnce() {
-    const r = Math.random();
-    const cum = probs.reduce((arr, p, i) => { arr.push((arr[i - 1] || 0) + p); return arr; }, []);
-    const face = cum.findIndex(c => r < c);
-    const updated = [...counts];
-    updated[face]++;
-    setCounts(updated);
-    const total = updated.reduce((a, b) => a + b, 0);
-    const mean = updated.reduce((a, c, i) => a + (i + 1) * c, 0) / total;
-    expectedDataRef.current.push(mean);
-    const variance = updated.reduce((a, c, i) => a + Math.pow((i + 1) - mean, 2) * c, 0) / total;
-    varianceDataRef.current.push(variance);
-  }
-
-  // handle multiple rolls
-  function rollMultiple() {
+  function roll(amount) {
     if (isRolling) return;
-    setIsRolling(true);
-    // Don't reset the data - keep existing history!
-    
-    const animate = (i = 0, current = [...counts]) => {
-      if (i >= sampleCount) {
-        setCounts(current);
-        setIsRolling(false);
-        return;
-      }
-      const r = Math.random();
-      const cum = probs.reduce((arr, p, idx) => { arr.push((arr[idx - 1] || 0) + p); return arr; }, []);
-      const face = cum.findIndex(c => r < c);
-      current[face]++;
-      const total = current.reduce((a, b) => a + b, 0);
-      const mean = current.reduce((a, c, idx) => a + (idx + 1) * c, 0) / total;
-      expectedDataRef.current.push(mean);
-      const variance = current.reduce((a, c, idx) => a + Math.pow((idx + 1) - mean, 2) * c, 0) / total;
-      varianceDataRef.current.push(variance);
+    const current = [...counts];
+    const cumulative = [];
+    probs.forEach((p, i) => cumulative.push(p + (cumulative[i - 1] || 0)));
+    cumulative[5] = 1;
+    const delay = amount > 50 ? 20 : amount > 20 ? 50 : 100;
+    let remaining = amount;
+    function next() {
+      do {
+        const u = Math.random();
+        current[cumulative.findIndex(p => u < p)]++;
+        const total = current.reduce((a, b) => a + b, 0);
+        const mean = current.reduce((sum, count, i) => sum + count * (i + 1), 0) / total;
+        expectedDataRef.current.push(mean);
+        varianceDataRef.current.push(current.reduce((sum, count, i) => sum + count * (i + 1 - mean) ** 2, 0) / total);
+        remaining--;
+      } while (reducedMotion && remaining);
       setCounts([...current]);
-      
-      // Faster animation for larger sample sizes
-      const delay = sampleCount > 50 ? 20 : sampleCount > 20 ? 50 : 100;
-      setTimeout(() => animate(i + 1, current), delay);
-    };
-    animate(0, [...counts]);
+      setIsRolling(remaining > 0);
+      rollTimer.current = remaining ? setTimeout(next, delay) : null;
+    }
+    next();
   }
 
-  // reset all
   function handleReset() {
-    setProbs(Array(6).fill(1 / 6));
-    setCounts(Array(6).fill(0));
+    clearRolls();
+    currentProbabilities.current = Array(6).fill(1 / 6);
+    setProbs(currentProbabilities.current);
     setSampleCount(10);
-    expectedDataRef.current = [];
-    varianceDataRef.current = [];
   }
 
   return (
     <VisualizationContainer
-      title="🎲 Expectation & Variance Explorer"
+      title="Roll a die with adjustable probabilities"
       tutorialSteps={tutorial_2_2_1}
       tutorialKey="expectation-variance-2-2-1"
       description={
@@ -539,21 +527,20 @@ export default function ExpectationVariance() {
             <ControlGroup>
               <div className="space-y-3">
                 <div>
-                  <label className="text-sm text-gray-300 mb-1 block">
-                    Batch Size: {sampleCount}
-                  </label>
                   <RangeSlider
+                    label="Batch size"
+                    disabled={isRolling}
                     value={sampleCount}
                     onChange={(v) => setSampleCount(v)}
                     min={1}
                     max={100}
                     step={1}
-                    className="mb-2"
+                    className="mb-2 flex-wrap [&>input]:order-last [&>input]:basis-full [&>span]:ml-auto"
                   />
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={rollOnce}
+                    onClick={() => roll(1)}
                     disabled={isRolling}
                     className={cn(
                       components.button.base,
@@ -564,7 +551,7 @@ export default function ExpectationVariance() {
                     Roll Once
                   </button>
                   <button
-                    onClick={rollMultiple}
+                    onClick={() => roll(sampleCount)}
                     disabled={isRolling}
                     className={cn(
                       components.button.base,
@@ -631,7 +618,7 @@ export default function ExpectationVariance() {
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
-                    <span className="text-gray-400">Sample Variance:</span>
+                    <span className="text-gray-400">Variance (divide by n):</span>
                     <span className="font-mono text-purple-400 font-medium">
                       {sampleTotal > 0 ? formatNumber(sampleVariance) : '—'}
                     </span>
@@ -683,10 +670,6 @@ export default function ExpectationVariance() {
         </div>
       </div>
 
-      {/* Worked Example */}
-      {/* <div className="mt-6">
-        <ExpectationVarianceWorkedExample probs={displayProbs} />
-      </div> */}
     </VisualizationContainer>
   );
 }

@@ -1,19 +1,8 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import * as d3 from "../../utils/d3-utils";
 import jStat from "jstat";
-import { 
-  VisualizationContainer, 
-  VisualizationSection,
-  GraphContainer,
-  ControlGroup,
-  StatsDisplay
-} from '../ui/VisualizationContainer';
-import { colors, typography, components, formatNumber, cn, createColorScheme } from '../../lib/design-system';
-import { RangeSlider } from '../ui/RangeSlider';
-
-// Use inference color scheme for bootstrapping
-const colorScheme = createColorScheme('inference');
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 const margin = { top: 20, right: 30, bottom: 50, left: 60 };
 const width = 700 - margin.left - margin.right;
@@ -57,25 +46,33 @@ export default function Bootstrapping() {
   const [counts, setCounts] = useState([]); // means from resamples
   const [running, setRunning] = useState(false);
   const svgRef = useRef(null);
-  const intervalRef = useRef(null);
-  const currView = view_parameters[dist];
+  const reducedMotion = useReducedMotion();
+  const valid = dist !== 'normal' || (Number.isFinite(param[0]) && param[1] > 0 &&
+    Number.isFinite(12 * param[1]) && Number.isFinite(param[0] + 6 * param[1]) &&
+    Number.isFinite(param[0] - 6 * param[1]) && param[0] - param[1] < param[0] + param[1]);
 
-  // --- Cancellation ref for batch resample and reset ---
-  const cancelledRef = useRef(false);
+  // Bootstrap means stay between the minimum and maximum of the original sample.
+  const [low, high] = dist === 'normal' && valid
+    ? [param[0] - 6 * param[1], param[0] + 6 * param[1]]
+    : view_parameters[dist];
+  const left = Math.min(low, ...samples);
+  const right = Math.max(high, ...samples);
+  const currView = useMemo(() => [left, right], [left, right]);
 
-  // --- Reset: clears everything and cancels running batch ---
   function reset() {
+    const svg = d3.select(svgRef.current);
+    svg.selectAll('*').interrupt();
+    svg.selectAll('circle.sample, g.ball-group, g.histogram').remove();
     setSamples([]);
     setCounts([]);
     setRunning(false);
-    cancelledRef.current = true;
-    d3.select(svgRef.current).selectAll("*").remove();
   }
 
-  // --- Draw static axes and PDF (runs on dist/param change only) ---
+  // Redraw when a new sample extends the visible range.
   useEffect(() => {
     const svg = d3.select(svgRef.current);
-    svg.selectAll("*").remove();
+    svg.selectAll("*").interrupt().remove();
+    if (!valid) return;
     svg
       .attr("width", "100%")
       .attr("height", "100%")
@@ -88,34 +85,35 @@ export default function Bootstrapping() {
     const y3 = (2 * height) / 3;
     const y4 = height;
     const y = d3.scaleLinear().domain([0, 1]).range([y1, 0]);
-    drawStatic(g, x, y1, y2, y3, y4, n);
-    drawPDF(g, x, y, y1, param, dist);
+    drawStatic(g, x, y1, y2, y3, y4, n, currView);
+    drawPDF(g, x, y, y1, param, dist, currView);
     // Histogram will be drawn in its own effect
-  }, [dist, param, n]);
+    return () => { svg.selectAll('*').interrupt(); };
+  }, [currView, dist, param, n, valid]);
 
-  // --- Animate sample balls only when samples changes ---
+  // Draw the original sample independently of the resampled means.
   useEffect(() => {
     if (!samples.length) return;
     const svg = d3.select(svgRef.current).select("g");
     const x = d3.scaleLinear().domain(currView).range([0, width]);
     const y1 = height / 3;
     const y2 = height / 2;
-    svg.selectAll("circle.sample").remove();
-    animateSample(samples, x, y1, y2, svg);
-  }, [samples, currView]);
+    animateSample(samples, x, y1, y2, svg, reducedMotion);
+  }, [samples, currView, reducedMotion]);
 
-  // --- Draw histogram only when counts changes ---
+  // Update the histogram without recreating the density curve.
   useEffect(() => {
     const svg = d3.select(svgRef.current).select("g");
     const x = d3.scaleLinear().domain(currView).range([0, width]);
     const y3 = (2 * height) / 3;
     const y4 = height;
     const z = d3.scaleLinear().domain([0, 1]).range([y4, y3 + 10]);
-    drawHistogram(svg, x, z, y4, y3, counts);
+    if (counts.length) drawHistogram(svg, x, z, y4, y3, counts);
+    else svg.selectAll('g.histogram').remove();
   }, [counts, currView]);
 
   // --- Draw the static SVG (distribution, axes, etc.)
-  function drawStatic(svg, x, y1, y2, y3, y4, sampleSize) {
+  function drawStatic(svg, x, y1, y2, y3, y4, sampleSize, currView) {
     function drawBar(dy, label, bgColor) {
       const axis = svg.append("g").attr("class", "axis");
       
@@ -163,12 +161,14 @@ export default function Bootstrapping() {
   }
 
   // --- Draw PDF and mean line
-  function drawPDF(svg, x, y, y1, param, dist) {
+  function drawPDF(svg, x, y, y1, param, dist, currView) {
     const mu = jStat[dist].mean.apply(null, param);
-    const pdfData = d3.range(currView[0], currView[1], 0.01).map(xVal => {
+    const pdfData = Array.from({ length: 601 }, (_, i) => {
+      const xVal = currView[0] + (currView[1] - currView[0]) * (i / 600);
       const paramArr = [xVal].concat(param);
       return [xVal, jStat[dist].pdf.apply(null, paramArr)];
     });
+    y.domain([0, d3.max(pdfData, d => d[1]) * 1.1 || 1]);
     const line = d3.line()
       .x(d => x(d[0]))
       .y(d => y(d[1]))
@@ -198,7 +198,7 @@ export default function Bootstrapping() {
       .attr("font-size", "1.2em");
   }
 
-  // --- Draw histogram of means (with smooth D3 transitions, matching jQuery logic)
+  // Count every resampled mean, including the right endpoint.
   function drawHistogram(svg, x, z, y4, y3, counts) {
     let barsGroup = svg.select("g.histogram");
     if (barsGroup.empty()) {
@@ -206,7 +206,7 @@ export default function Bootstrapping() {
     }
     const histogram = d3.histogram()
       .domain(x.domain())
-      .thresholds(x.ticks(bins));
+      .thresholds(Array.from({ length: bins - 1 }, (_, i) => x.invert(width * (i + 1) / bins)));
     const histData = histogram(counts);
     // Find max bin count for scaling (always scale so tallest bar is near the top)
     const maxCount = d3.max(histData, d => d.length) || 1;
@@ -225,7 +225,6 @@ export default function Bootstrapping() {
       .attr("fill", "#fde68a");
     // No numbers/text in histogram bars
     bars.merge(barEnter).select("rect")
-      .transition().duration(300)
       .attr("x", d => x(d.x0) + 1)
       .attr("width", d => Math.max(0, x(d.x1) - x(d.x0) - 1))
       .attr("y", d => z(d.length))
@@ -234,22 +233,24 @@ export default function Bootstrapping() {
   }
 
   // --- Animate initial sample with staggered delays and easing
-  function animateSample(data, x, y1, y2, svg) {
-    svg.selectAll("circle.sample").remove();
+  function animateSample(data, x, y1, y2, svg, reducedMotion) {
+    svg.selectAll("circle.sample").interrupt().remove();
     const balls = svg.selectAll("circle.sample").data(data).enter()
       .append("circle").attr("class","sample")
       .attr("cx", d=>x(d)).attr("cy", y1).attr("r",5).attr("fill","#FF8B22");
+    if (reducedMotion) {
+      balls.attr('cy', y2 - 5);
+      return;
+    }
     balls.transition()
-      .delay((d,i)=>i*(dt/n))
+      .delay((d,i)=>i*(dt/data.length))
       .duration(dt)
       .ease(d3.easeQuad)
       .attr("cy", y2 - 5);
   }
 
   // --- Animate one resample group: fall, collapse, mean drop
-  function animateResampleSequence(samplesArr, n, x, y2, y3, y4, svg, onComplete) {
-    const resampled = Array.from({ length: n }, ()=>samplesArr[Math.floor(Math.random()*n)]);
-    const mean = d3.mean(resampled);
+  function animateResampleSequence(resampled, mean, x, y2, y3, y4, svg, onComplete) {
     svg.selectAll("g.ball-group").remove();
     const group = svg.append("g").attr("class","ball-group");
     const balls = group.selectAll("circle.resample").data(resampled).enter()
@@ -274,118 +275,54 @@ export default function Bootstrapping() {
                   .attr("cx", x(mean)).attr("cy", y3 - 3).attr("r",5).attr("fill","#F5D800")
                   .transition().duration(dt).ease(d3.easeQuad)
                   .attr("cy", y4 - 3).attr("r",3)
-                  .on("end", ()=>{ group.remove(); if(onComplete) onComplete(mean); });
+                  .on("end", ()=>{ group.remove(); onComplete(); });
               }
             });
         }
       });
   }
 
-  // --- Draw Sample button ---
   function handleSample() {
-    if (!dist) return;
-    cancelledRef.current = true; // stop any running batch
-    const data = Array.from({ length: n }, () => jStat[dist].sample.apply(null, param));
+    if (!valid || running) return;
+    const data = Array.from({ length: n }, () => jStat[dist].sample(...param));
     setSamples(data);
     setCounts([]);
   }
 
-  // --- Resample (single) ---
+  function resampleMean(values) {
+    // Summing equal endpoints can put the rounded mean just outside the histogram.
+    const mean = d3.mean(values);
+    return Math.max(Math.min(...values), Math.min(mean, Math.max(...values)));
+  }
+
+  function resample() {
+    return Array.from({ length: samples.length }, () => samples[Math.floor(Math.random() * samples.length)]);
+  }
+
   function handleResample() {
     if (!samples.length || running) return;
+    const values = resample();
+    const mean = resampleMean(values);
+    if (reducedMotion) {
+      setCounts(previous => [...previous, mean]);
+      return;
+    }
     setRunning(true);
-    cancelledRef.current = false;
-    const svg = d3.select(svgRef.current).select("g");
+    const svg = d3.select(svgRef.current).select('g');
     const x = d3.scaleLinear().domain(currView).range([0, width]);
-    const y2 = height / 2;
-    const y3 = (2 * height) / 3;
-    const y4 = height;
-    // Take a resample from the persistent orange sample balls
-    const resampled = Array.from({ length: n }, () => samples[Math.floor(Math.random() * n)]);
-    const mean = d3.mean(resampled);
-    svg.selectAll("g.ball-group").remove();
-    const group = svg.append("g").attr("class", "ball-group");
-    const balls = group.selectAll("circle.resample").data(resampled).enter()
-      .append("circle").attr("class", "resample")
-      .attr("cx", d => x(d)).attr("cy", y2 - 5).attr("r", 5).attr("fill", "#38a169");
-    balls.transition()
-      .delay((d, i) => i * (dt / n))
-      .duration(dt)
-      .ease(d3.easeQuad)
-      .attr("cy", y3 - 3)
-      .on("end", (_, i) => {
-        if (i === n - 1) {
-          balls.transition()
-            .delay((d, i) => i * (dt / n))
-            .duration(dt)
-            .ease(d3.easeQuad)
-            .attr("cx", () => x(mean))
-            .attr("fill", "#F5D800")
-            .on("end", (_, j) => {
-              if (j === n - 1) {
-                group.append("circle").attr("class", "mean")
-                  .attr("cx", x(mean)).attr("cy", y3 - 3).attr("r", 5).attr("fill", "#F5D800")
-                  .transition().duration(dt).ease(d3.easeQuad)
-                  .attr("cy", y4 - 3).attr("r", 3)
-                  .on("end", () => { group.remove(); setCounts(prev => [...prev, mean]); setRunning(false); });
-              }
-            });
-        }
-      });
+    animateResampleSequence(values, mean, x, height / 2, 2 * height / 3, height, svg, () => {
+      setCounts(previous => [...previous, mean]);
+      setRunning(false);
+    });
   }
 
-  // --- Batch resample (100x) ---
   function handleResample100() {
     if (!samples.length || running) return;
-    setRunning(true);
-    cancelledRef.current = false;
-    const svg = d3.select(svgRef.current).select("g");
-    const x = d3.scaleLinear().domain(currView).range([0, width]);
-    const y2 = height / 2, y3 = (2 * height) / 3, y4 = height;
-    const zScale = d3.scaleLinear().domain([0, 1]).range([y4, y3 + 10]);
-    const intervalTime = dt / 20; // faster batch
-    let count = 0;
-    function tick() {
-      if (count >= 100 || cancelledRef.current) { setRunning(false); return; }
-      // Resample from persistent orange sample row
-      const resampled = Array.from({ length: n }, () => samples[Math.floor(Math.random() * n)]);
-      const mean = d3.mean(resampled);
-      svg.selectAll("g.ball-group").remove();
-      const group = svg.append("g").attr("class", "ball-group");
-      const balls = group.selectAll("circle.resample").data(resampled).enter()
-        .append("circle").attr("class", "resample")
-        .attr("cx", d => x(d)).attr("cy", y2 - 5).attr("r", 5).attr("fill", "#38a169");
-      balls.transition()
-        .delay((d, i) => i * (dt / n))
-        .duration(dt / 2)
-        .ease(d3.easeQuad)
-        .attr("cy", y3 - 3)
-        .on("end", (_, i) => {
-          if (i === n - 1) {
-            balls.transition()
-              .delay((d, i) => i * (dt / n))
-              .duration(dt / 2)
-              .ease(d3.easeQuad)
-              .attr("cx", () => x(mean))
-              .attr("fill", "#F5D800")
-              .on("end", (_, j) => {
-                if (j === n - 1) {
-                  group.append("circle").attr("class", "mean")
-                    .attr("cx", x(mean)).attr("cy", y3 - 3).attr("r", 5).attr("fill", "#F5D800")
-                    .transition().duration(dt / 2).ease(d3.easeQuad)
-                    .attr("cy", y4 - 3).attr("r", 3)
-                    .on("end", () => { group.remove(); setCounts(prev => [...prev, mean]); });
-                }
-              });
-          }
-        });
-      count++;
-      setTimeout(tick, intervalTime);
-    }
-    tick();
+    // A batch needs one chart update. Only individual resamples animate the steps.
+    const means = Array.from({ length: 100 }, () => resampleMean(resample()));
+    setCounts(previous => [...previous, ...means]);
   }
 
-  // --- Distribution/param controls
   function handleDistChange(e) {
     const v = e.target.value;
     setDist(v);
@@ -393,12 +330,12 @@ export default function Bootstrapping() {
     reset();
   }
   function handleParamChange(idx, val) {
-    setParam(prev => prev.map((p, i) => (i === idx ? val : p)));
+    setParam(prev => prev.map((p, i) => (i === idx ? (val === '' ? '' : Number(val)) : p)));
     reset();
   }
 
   // Calculate statistics
-  const theoreticalMean = dist && param ? jStat[dist].mean.apply(null, param) : null;
+  const theoreticalMean = valid ? jStat[dist].mean.apply(null, param) : null;
   const sampleMean = samples.length > 0 ? d3.mean(samples) : null;
   const bootstrapMean = counts.length > 0 ? d3.mean(counts) : null;
   const bootstrapSE = counts.length > 1 ? d3.deviation(counts) : null;
@@ -407,7 +344,11 @@ export default function Bootstrapping() {
     <section className="space-y-4">
       <h3 className="text-lg font-semibold text-white">Bootstrapping Simulation</h3>
       
-      {/* Enhanced control layout with better spacing and grouping */}
+      <p className="text-sm text-neutral-300">
+        Draw one sample. Each resample selects {n} values from it with replacement and adds one mean to the histogram.
+        Use Resample to follow the steps or Resample ×100 to compare many means.
+      </p>
+      {!valid && <p role="alert" className="text-amber-300">Enter a finite mean and a positive standard deviation for the normal population.</p>}
       <div className="bg-gray-800 rounded-lg p-4">
         <div className="flex flex-wrap items-center gap-6">
           {/* Distribution Settings Group */}
@@ -415,6 +356,7 @@ export default function Bootstrapping() {
             <div className="flex items-center gap-2">
               <label className="text-sm text-gray-300">Distribution:</label>
               <select 
+                aria-label="Population distribution"
                 value={dist} 
                 onChange={handleDistChange} 
                 className="px-3 py-1.5 rounded bg-gray-900 text-white border border-gray-700 focus:border-blue-500 focus:outline-none"
@@ -431,8 +373,10 @@ export default function Bootstrapping() {
                   <label className="text-sm text-gray-300">μ:</label>
                   <input
                     type="number"
+                    aria-label="Population mean"
+                    step="any"
                     value={param[0]}
-                    onChange={e => handleParamChange(0, +e.target.value)}
+                    onChange={e => handleParamChange(0, e.target.value)}
                     className="w-20 px-2 py-1.5 rounded bg-gray-900 text-white border border-gray-700 font-mono text-sm focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -440,9 +384,11 @@ export default function Bootstrapping() {
                   <label className="text-sm text-gray-300">σ:</label>
                   <input
                     type="number"
+                    aria-label="Population standard deviation"
+                    step="any"
                     value={param[1]}
-                    min="0.01"
-                    onChange={e => handleParamChange(1, +e.target.value)}
+                    min="0"
+                    onChange={e => handleParamChange(1, e.target.value)}
                     className="w-20 px-2 py-1.5 rounded bg-gray-900 text-white border border-gray-700 font-mono text-sm focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -452,6 +398,7 @@ export default function Bootstrapping() {
             <div className="flex items-center gap-2">
               <label className="text-sm text-gray-300">Sample Size:</label>
               <input
+                aria-label="Bootstrap sample size"
                 type="range"
                 min="2"
                 max="50"
@@ -468,7 +415,7 @@ export default function Bootstrapping() {
             <button
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={handleSample}
-              disabled={running}
+              disabled={running || !valid}
             >
               Draw Sample
             </button>
@@ -489,7 +436,6 @@ export default function Bootstrapping() {
             <button
               className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               onClick={reset}
-              disabled={running}
             >
               Reset
             </button>
@@ -499,14 +445,14 @@ export default function Bootstrapping() {
       
       {/* Visualization */}
       <div className="w-full" style={{ maxWidth: 800, margin: "auto" }}>
-        <svg ref={svgRef} style={{ width: "100%", height: 500 }} />
+        <svg ref={svgRef} role="img" aria-label={`Bootstrap distribution of ${counts.length} resampled means`} style={{ display: "block", width: "100%", height: "auto" }} />
       </div>
       
       {/* Statistics Panel */}
       {(samples.length > 0 || counts.length > 0) && (
         <div className="bg-gray-800 rounded-lg p-4" style={{ maxWidth: 800, margin: "auto" }}>
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-sm font-semibold text-gray-300">📊 Statistics:</span>
+            <span className="text-sm font-semibold text-gray-300">Statistics</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
             <div>

@@ -113,6 +113,11 @@ describe('descriptive statistics and coin simulations use the canonical mathemat
     expect(svg.querySelectorAll('.observed .bar-group')).toHaveLength(2);
     await click(screen.getByRole('button', { name: 'Single Trial' }));
     fireEvent.change(screen.getByRole('slider'), { target: { value: '0.8' } }); await flush();
+    if (Component === OverviewCoinFlipSimulation) {
+      // A change to p starts a new Bernoulli sample before math rendering is ready.
+      expect(svg.querySelector('.observed .count')).toHaveTextContent('n = 0');
+      await click(screen.getByRole('button', { name: 'Single Trial' }));
+    }
     await advance(600);
     expect(mathJax.typesetPromise).not.toHaveBeenCalled();
     await act(async () => { startup.resolve(); await tick(); });

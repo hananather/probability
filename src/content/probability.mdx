@@ -2,7 +2,7 @@ import ConceptSection from '../components/overview-components/ConceptSection.jsx
 import CoinFlipSimulation from '../components/overview-components/CoinFlipSimulation.jsx';
 import ExpectationVariance from '../components/overview-components/ExpectationVariance.jsx';
 import CLTSimulation from '../components/overview-components/CLTSimulation.jsx';
-// Restored components from overview
+import OverviewActivity from '../components/overview-components/OverviewActivity.jsx';
 import PointEstimation from '../components/overview-components/PointEstimation.jsx'
 import ConfidenceInterval from '../components/overview-components/GeneralConfidenceInterval.jsx'
 import Bootstrapping from '../components/overview-components/Bootstrapping.jsx'
@@ -20,26 +20,22 @@ import BayesianInference from '../components/overview-components/BayesianInferen
 
 # Probability Concepts
 
-<h2 id="chance-events">Chance Events</h2>
-
-<ConceptSection
+<ConceptSection id="chance-events"
   title="Chance Events"
   description={
     <>
       <p>
         Randomness is all around us. Probability theory is the mathematical
         framework that allows us to analyze chance events in a logically sound
-        manner. The probability of an event is a number indicating how likely
-        that event will occur. This number is always between 0 and 1, where 0
-        indicates impossibility and 1 indicates certainty.
+        manner. The probability of an event measures how likely it is to occur.
+        It ranges from 0 to 1.
       </p>
       <p>
         A classic example of a probabilistic experiment is a fair coin toss,
         in which the two possible outcomes are heads or tails. In this case,
-        the probability of flipping a head or a tail is 1/2. In an actual
-        series of coin tosses, we may get more or less than exactly 50% heads.
-        But as the number of flips increases, the long-run frequency of heads
-        is bound to get closer and closer to 50%.
+        each side has probability 1/2. Over many independent tosses,
+        the proportion of heads tends to 1/2. A single toss can move it farther away.
+        If you have five heads after ten tosses, what happens on the eleventh?
       </p>
     </>
   }
@@ -47,87 +43,74 @@ import BayesianInference from '../components/overview-components/BayesianInferen
   <CoinFlipSimulation />
 </ConceptSection>
 
-<h2 id="expectation-variance">Expectation & Variance</h2>
-
-<ConceptSection
+<ConceptSection id="expectation-variance"
   title="Expectation & Variance"
   description={
     <>
       <p>
-        For any discrete distribution, its <strong>expectation</strong> indicates
-        the long-run average outcome, while its <strong>variance</strong> measures
-        how spread out the outcomes are around the expectation.
+        The <strong>expectation</strong> of a die roll is the average of the six face
+        values weighted by their probabilities. Its <strong>variance</strong> measures
+        how spread out the results are around that average.
       </p>
       <p>
-        Drag the green bars above to adjust the probability of each face on the die.
-        Then roll the die (once or multiple times) to see how the running sample mean
-        (red) and sample variance (teal) converge to their true values.
+        Adjust the bars below to change the probability of each face. Then roll the die
+        and compare the running mean and variance with the values you predicted.
       </p>
     </>
   }
 >
-  <ExpectationVariance />
+  <OverviewActivity title="dice experiment" space="min-h-[1550px] lg:min-h-[904px]">
+    <ExpectationVariance />
+  </OverviewActivity>
 </ConceptSection>
 
-<h2 id="central-limit-theorem">Central Limit Theorem</h2>
+<ConceptSection id="central-limit-theorem" title="Central Limit Theorem">
+How does the distribution of the sample mean change as each sample gets larger?
 
-<ConceptSection title="Central Limit Theorem">
-We begin with the formal statement of the Central Limit Theorem, which underpins the demo below:
-
-**Theorem (Central Limit Theorem).** Let $\bar X$ be the sample mean of an i.i.d. sample of size $n$ drawn from an unknown population with finite mean $\mu$ and variance $\sigma^2$. Then as $n \to \infty$, the standardized variable
+**Theorem (Central Limit Theorem).** Let $\bar X$ be the mean of $n$ independent observations drawn from the same population with finite mean $\mu$ and finite, positive variance $\sigma^2$. Then as $n \to \infty$, the standardized mean converges in distribution to a standard normal random variable.
 
 $$
-Z_n = \frac{\bar X - \mu}{\sigma / \sqrt{n}} \;\to\; \mathcal{N}(0,1)
+Z_n = \frac{\bar X - \mu}{\sigma / \sqrt{n}} \xrightarrow{d} \mathcal{N}(0,1)
 $$
 
-**More precisely,** for any real $z$:
+Here $\Phi$ is the standard normal cumulative distribution function. For every real $z$,
 
 $$
 \lim_{n\to\infty} P(Z_n \le z) = \Phi(z)
 $$
 
-**Important conditions:**
-• The $X_i$ are independent and identically distributed (i.i.d.).
-• $E[X_i] = \mu$ is finite.
-• $\mathrm{Var}(X_i) = \sigma^2$ is finite.
+This result also applies to non-normal populations. A strongly skewed population can require a much larger $n$ for a good approximation.
 
-**Remarks:**
-• It works even if the original $X_i$ are not normal.
-• Convergence speed depends on skewness/kurtosis; $n \ge 30$ is a common rule of thumb.
-• This justifies using normals to approximate the distribution of sample means.
+First, hold $n$ fixed and draw more samples. The histogram gives a clearer picture of the same distribution. Then increase $n$. What happens to the spread of the sample means?
 
-Below, you’ll see this in action: as you increase your sample size, the histogram of means “morphs” toward the familiar bell curve.
-
-<CLTSimulation />
+  <OverviewActivity title="sample means experiment" space="min-h-[1320px] md:min-h-[1450px] lg:min-h-[1000px]">
+    <CLTSimulation />
+  </OverviewActivity>
 
 </ConceptSection>
 
-<h2 id="point-estimation">Point Estimation</h2>
-
-<ConceptSection title="Point Estimation">
-  <PointEstimation />
+<ConceptSection id="point-estimation" title="Point Estimation">
+  <OverviewActivity title="π estimation experiment" space="min-h-[1240px] md:min-h-[800px]">
+    <PointEstimation />
+  </OverviewActivity>
 </ConceptSection>
 
-<h2 id="confidence-interval">Confidence Interval</h2>
-
-<ConceptSection title="Confidence Interval">
+<ConceptSection id="confidence-interval" title="Confidence Interval">
   <ConfidenceInterval />
 </ConceptSection>
 
-<h2 id="bootstrapping">Bootstrapping</h2>
-
-<ConceptSection title="Bootstrapping">
-  <Bootstrapping />
+<ConceptSection id="bootstrapping" title="Bootstrapping">
+  <OverviewActivity title="bootstrap experiment" space="min-h-[660px] md:min-h-[785px]">
+    <Bootstrapping />
+  </OverviewActivity>
 </ConceptSection>
 
-<h2 id="bayesian-inference">Bayesian Inference</h2>
-
-<ConceptSection 
+<ConceptSection id="bayesian-inference"
   title="Bayesian Inference"
   description={
     <>
       <p>
-        Suppose that on your most recent visit to the doctor's office, you decide to get tested for a rare disease. If you are unlucky enough to receive a positive result, the logical next question is, "Given the test result, what is the probability that I actually have this disease?" (Medical tests are, after all, not perfectly accurate.) 
+        Suppose that on your most recent visit to the doctor's office, you decide to get tested for a rare disease. If you are unlucky enough to receive a positive result, the logical next question is, "Given the test result, what is the probability that I actually have this disease?" (Medical tests are, after all, not perfectly accurate.)
       </p>
       <p>
         Bayes' Theorem tells us exactly how to compute this probability:
@@ -136,16 +119,19 @@ Below, you’ll see this in action: as you increase your sample size, the histog
         P(Disease|+) = (P(+|Disease)P(Disease)) / P(+)
       </p>
       <p>
-        As the equation indicates, the <em>posterior</em> probability of having the disease given that the test was positive depends on the <em>prior</em> probability of the disease P(Disease). Think of this as the incidence of the disease in the general population.
+        As the equation indicates, the <em>posterior</em> probability of having the disease given that the test was positive depends on the <em>prior</em> probability of the disease P(Disease). Here the prior is the prevalence of the disease in the population being tested.
       </p>
     </>
   }
 >
-  <BayesianInference />
+  <OverviewActivity title="Bayes experiment" space="min-h-[2200px] md:min-h-[1750px]">
+    <BayesianInference />
+  </OverviewActivity>
 </ConceptSection>
 
 
-<ConceptSection title="Continuous Distributions"> 
-<ContinuousDistributionsPDF />
+<ConceptSection id="continuous-distributions" title="Continuous Distributions">
+  <OverviewActivity title="density explorer" space="min-h-[700px] md:min-h-[510px]">
+    <ContinuousDistributionsPDF />
+  </OverviewActivity>
 </ConceptSection>
-

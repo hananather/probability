@@ -1,5 +1,7 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback, useId } from "react";
+import { useChartWidth } from '@/hooks/useChartWidth';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useMathJax } from '@/hooks/useMathJax';
 import * as d3 from "../../utils/d3-utils";
 import { 
@@ -22,18 +24,21 @@ export default function CoinFlipSimulation() {
   const [inputValue, setInputValue] = useState("10");
   
   const svgRef = useRef(null);
+  const width = useChartWidth(svgRef, true);
+  const compact = width < 440;
+  const reducedMotion = useReducedMotion();
+  const inputId = useId();
+  const probability = useRef(0.5);
+  const changeProbability = useCallback(value => {
+    if (value === probability.current) return;
+    probability.current = value;
+    setTrueProb(value);
+    setCounts([0, 0]);
+  }, []);
   const contentRef = useMathJax([counts, trueProb, sampleCount, inputValue]);
   const scalesRef = useRef({ x0: null, x1: null, y: null });
-  const elementsRef = useRef({
-    observedBars: null,
-    theoreticalBars: null,
-    dragHandles: null,
-    valueLabels: null,
-    countLabels: null,
-    convergenceText: null,
-    ciLines: null
-  });
-  
+  const elementsRef = useRef(null);
+  const validCount = Number.isInteger(Number(inputValue)) && Number(inputValue) >= 1 && Number(inputValue) <= 1000;
   const totalFlips = counts[0] + counts[1];
   
   // Single flip handler
@@ -54,17 +59,19 @@ export default function CoinFlipSimulation() {
   // Reset simulation
   function handleReset() {
     setCounts([0, 0]);
-    setTrueProb(0.5);
+    changeProbability(0.5);
     setSampleCount(10);
     setInputValue("10");
   }
   
-  // Initialize D3 visualization once
+  // Rebuild the axes only when the available width changes.
   useEffect(() => {
     const svg = d3.select(svgRef.current);
-    const { width } = svgRef.current.getBoundingClientRect();
-    const height = 700;
-    const margin = { top: 70, right: 40, bottom: 80, left: 80 };
+    if (!width) return;
+    const height = compact ? 330 : 490;
+    const margin = compact
+      ? { top: 14, right: 6, bottom: 34, left: 36 }
+      : { top: 18, right: 16, bottom: 44, left: 64 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
     
@@ -103,12 +110,12 @@ export default function CoinFlipSimulation() {
     const x0 = d3.scaleBand()
       .domain(initialData.map(d => d.state))
       .range([0, innerWidth])
-      .padding(0.3);
+      .paddingInner(0.18).paddingOuter(0.04);
     
     const x1 = d3.scaleBand()
       .domain(initialData[0].values.map(d => d.side))
       .range([0, x0.bandwidth()])
-      .padding(0.1);
+      .padding(0.12);
     
     // Adjust y scale to leave room for legend
     const y = d3.scaleLinear()
@@ -138,7 +145,7 @@ export default function CoinFlipSimulation() {
     
     xAxis.selectAll("path, line").attr("stroke", colors.chart.grid);
     xAxis.selectAll("text")
-      .style("font-size", "14px")
+      .style("font-size", compact ? "11px" : "14px")
       .style("font-weight", "600")
       .attr("fill", colors.chart.text);
     
@@ -151,11 +158,11 @@ export default function CoinFlipSimulation() {
     
     yAxis.selectAll("path, line").attr("stroke", colors.chart.grid);
     yAxis.selectAll("text")
-      .style("font-size", "12px")
+      .style("font-size", compact ? "10px" : "12px")
       .attr("fill", colors.chart.text);
     
     // Y axis label
-    g.append("text")
+    if (!compact) g.append("text")
       .attr("transform", "rotate(-90)")
       .attr("y", 0 - margin.left)
       .attr("x", 0 - (innerHeight / 2))
@@ -195,52 +202,53 @@ export default function CoinFlipSimulation() {
       })
       .attr("opacity", d => d.state === "Theoretical" ? 0.6 : 0.8)
       .style("cursor", d => d.state === "Theoretical" ? "ns-resize" : "default")
-      .style("transition", "all 150ms ease-in-out");
+      .style("transition", "opacity 150ms ease-in-out");
     
     // Add drag handles for theoretical bars
+    const handleWidth = Math.min(x1.bandwidth(), 40);
     const handles = barGroups.filter(d => d.state === "Theoretical")
       .append("rect")
       .attr("class", "drag-handle")
-      .attr("x", d => x1(d.side) + x1.bandwidth() / 2 - 20)
+      .attr("x", d => x1(d.side) + x1.bandwidth() / 2 - handleWidth / 2)
       .attr("y", d => y(d.value) - 6)
-      .attr("width", 40)
+      .attr("width", handleWidth)
       .attr("height", 12)
       .attr("rx", 6)
       .attr("fill", "white")
       .attr("opacity", 0.3)
       .style("cursor", "ns-resize")
-      .style("transition", "all 150ms ease-in-out");
+      .style("transition", "opacity 150ms ease-in-out");
     
     // Hover effects for theoretical bars
     g.selectAll(".theoretical .bar-group")
       .on("mouseover", function() {
         const group = d3.select(this);
         group.select(".bar")
-          .style("transition", "all 150ms ease-in-out")
+          .style("transition", "opacity 150ms ease-in-out")
           .attr("opacity", 0.8);
         group.select(".drag-handle")
-          .style("transition", "all 150ms ease-in-out")
+          .style("transition", "opacity 150ms ease-in-out")
           .attr("opacity", 0.6);
       })
       .on("mouseout", function() {
         const group = d3.select(this);
         group.select(".bar")
-          .style("transition", "all 150ms ease-in-out")
+          .style("transition", "opacity 150ms ease-in-out")
           .attr("opacity", 0.6);
         group.select(".drag-handle")
-          .style("transition", "all 150ms ease-in-out")
+          .style("transition", "opacity 150ms ease-in-out")
           .attr("opacity", 0.3);
       });
     
     // Drag behavior for theoretical bars
-    let dragProb = trueProb;
+    let dragProb;
     
     g.selectAll(".theoretical .bar-group")
       .call(
         d3.drag()
           .on("start", function(event, d) {
             const group = d3.select(this);
-            dragProb = trueProb;
+            dragProb = probability.current;
             
             // Remove transitions during drag
             group.selectAll(".bar, .drag-handle")
@@ -254,23 +262,18 @@ export default function CoinFlipSimulation() {
               .attr("opacity", 1);
           })
           .on("drag", function(event, d) {
-            if (d.side === "Heads") {
-              // Only allow dragging on heads bar
-              const newVal = Math.max(0, Math.min(1, y.invert(event.y)));
-              dragProb = newVal;
-              
-              // Update both theoretical bars immediately
-              updateTheoreticalBars(dragProb);
-            }
+            const share = Math.max(0, Math.min(1, y.invert(event.y)));
+            dragProb = Math.round((d.side === 'Heads' ? share : 1 - share) * 100) / 100;
+            updateTheoreticalBars(dragProb);
           })
           .on("end", function(event, d) {
             const group = d3.select(this);
             
             // Restore transitions
             g.selectAll(".theoretical .bar, .theoretical .drag-handle")
-              .style("transition", "all 150ms ease-in-out");
+              .style("transition", "opacity 150ms ease-in-out");
             g.selectAll(".value")
-              .style("transition", "all 150ms ease-in-out");
+              .style("transition", "opacity 150ms ease-in-out");
               
             // Reset handle color
             group.select(".drag-handle")
@@ -278,9 +281,7 @@ export default function CoinFlipSimulation() {
               .attr("opacity", 0.3);
               
             // Update React state
-            if (d.side === "Heads") {
-              setTrueProb(dragProb);
-            }
+            changeProbability(dragProb);
           })
       );
     
@@ -291,7 +292,7 @@ export default function CoinFlipSimulation() {
       .attr("y", innerHeight - 5)
       .attr("text-anchor", "middle")
       .attr("fill", colors.chart.text)
-      .style("font-size", "14px")
+      .style("font-size", compact ? "11px" : "14px")
       .style("font-weight", "600")
       .style("pointer-events", "none")
       .text("0.00%");
@@ -300,6 +301,7 @@ export default function CoinFlipSimulation() {
     const countLabels = barGroups.filter(d => d.state === "Observed")
       .append("text")
       .attr("class", "count")
+      .attr("display", compact ? "none" : null)
       .attr("x", d => x1(d.side) + x1.bandwidth() / 2)
       .attr("y", innerHeight - 20)
       .attr("text-anchor", "middle")
@@ -309,54 +311,16 @@ export default function CoinFlipSimulation() {
       .style("pointer-events", "none")
       .text("n = 0");
     
-    // Legend inside each group
-    groups.each(function(d) {
-      const group = d3.select(this);
-      const legendY = 10; // Position legend at top of chart area
-      
-      group.selectAll("rect.legend")
-        .data(d.values)
-        .enter().append("rect")
-        .attr("x", (d, i) => i * 80)
-        .attr("y", legendY)
-        .attr("width", 16)
-        .attr("height", 16)
-        .attr("rx", 3)
-        .attr("fill", v => v.side === "Heads" ? colorScheme.chart.primary : colorScheme.chart.secondary)
-        .attr("opacity", d.state === "Theoretical" ? 0.6 : 1);
-      
-      group.selectAll("text.legend")
-        .data(d.values)
-        .enter().append("text")
-        .attr("x", (d, i) => i * 80 + 20)
-        .attr("y", legendY + 8)
-        .attr("alignment-baseline", "middle")
-        .style("font-size", "12px")
-        .attr("fill", colors.chart.text)
-        .text(v => v.side);
+    // A single legend leaves space for both pairs of bars on a phone.
+    const key = g.append('g').attr('transform', `translate(${innerWidth / 2 - 68}, 0)`);
+    initialData[0].values.forEach(({ side }, i) => {
+      key.append('rect').attr('x', i * 78).attr('width', 12).attr('height', 12)
+        .attr('rx', 2).attr('fill', i ? colorScheme.chart.secondary : colorScheme.chart.primary);
+      key.append('text').attr('x', i * 78 + 18).attr('y', 10)
+        .attr('fill', colors.chart.text).attr('font-size', '12px').text(side);
     });
-    
-    // Convergence text placeholder
-    const convergenceText = g.append("text")
-      .attr("class", "convergence-text")
-      .attr("x", innerWidth / 2)
-      .attr("y", -20)
-      .attr("text-anchor", "middle")
-      .style("font-size", "16px")
-      .style("font-weight", "600")
-      .attr("fill", colorScheme.chart.tertiary);
-    
-    // Store references
-    elementsRef.current = {
-      observedBars: g.selectAll(".observed .bar"),
-      theoreticalBars: g.selectAll(".theoretical .bar"),
-      dragHandles: g.selectAll(".drag-handle"),
-      valueLabels: g.selectAll(".value"),
-      countLabels: g.selectAll(".count"),
-      convergenceText: convergenceText,
-      g: g
-    };
-    
+    elementsRef.current = { g };
+
     // Helper function to update theoretical bars
     function updateTheoreticalBars(prob) {
       const y = scalesRef.current.y;
@@ -377,19 +341,21 @@ export default function CoinFlipSimulation() {
           .attr("y", y(newData.value) - 6);
           
         group.select(".value")
-          .attr("y", y(newData.value) - 5)
-          .text(`${(newData.value * 100).toFixed(2)}%`);
+          .attr("y", y(newData.value) - 10)
+          .text(`${(newData.value * 100).toFixed(compact ? 0 : 1)}%`);
       });
     }
     
-    // Initial update to show theoretical bars at 50%
-    updateTheoreticalBars(0.5);
-    
-  }, []); // Run once on mount
+    updateTheoreticalBars(probability.current);
+    return () => {
+      svg.selectAll('*').interrupt();
+      elementsRef.current = null;
+    };
+  }, [changeProbability, compact, width]);
   
   // Update visualization when data changes
   useEffect(() => {
-    if (!elementsRef.current.g) return;
+    if (!elementsRef.current) return;
     
     const [heads, tails] = counts;
     const total = totalFlips;
@@ -423,19 +389,20 @@ export default function CoinFlipSimulation() {
       
       group.select(".bar")
         .transition()
-        .duration(300)
+        .duration(reducedMotion ? 0 : 180)
         .attr("y", y(newData.value))
         .attr("height", innerHeight - y(newData.value));
         
       group.select(".value")
         .transition()
-        .duration(300)
+        .duration(reducedMotion ? 0 : 180)
         .attr("y", newData.value > 0 ? y(newData.value) - 5 : innerHeight - 5)
-        .text(`${(newData.value * 100).toFixed(2)}%`);
+        .text(total ? `${(newData.value * 100).toFixed(compact ? 0 : 1)}%` : '—');
         
       group.select(".count")
+        .attr('display', compact || newData.value < 0.09 ? 'none' : null)
         .transition()
-        .duration(300)
+        .duration(reducedMotion ? 0 : 180)
         .attr("y", newData.value > 0 ? y(newData.value) + 20 : innerHeight - 20)
         .text(`n = ${newData.count}`);
     });
@@ -447,45 +414,24 @@ export default function CoinFlipSimulation() {
       
       group.select(".bar")
         .transition()
-        .duration(300)
+        .duration(reducedMotion ? 0 : 180)
         .attr("y", y(newData.value))
         .attr("height", innerHeight - y(newData.value));
         
       group.select(".drag-handle")
         .transition()
-        .duration(300)
+        .duration(reducedMotion ? 0 : 180)
         .attr("y", y(newData.value) - 6);
         
       group.select(".value")
         .transition()
-        .duration(300)
-        .attr("y", y(newData.value) - 5)
-        .text(`${(newData.value * 100).toFixed(2)}%`);
+        .duration(reducedMotion ? 0 : 180)
+        .attr("y", y(newData.value) - 10)
+        .text(`${(newData.value * 100).toFixed(compact ? 0 : 1)}%`);
     });
     
-    // Update convergence indicator
-    if (totalFlips > 0) {
-      const difference = Math.abs(observedHeadsProb - trueProb);
-      const standardError = Math.sqrt(trueProb * (1 - trueProb) / totalFlips);
-      const z95 = 1.96;
-      const marginOfError = z95 * standardError;
-      
-      const convergenceText = difference < marginOfError ? "Within 95% CI" : 
-                            difference < 2 * marginOfError ? "Approaching convergence" : 
-                            "Insufficient sample size";
-      
-      elementsRef.current.convergenceText
-        .text(convergenceText)
-        .attr("fill", difference < marginOfError ? colorScheme.success : colorScheme.chart.tertiary);
-      
-      // Remove old CI lines (keeping this line to clean up any existing ones)
-      elementsRef.current.g.selectAll(".ci-line, .ci-cap").remove();
-    } else {
-      elementsRef.current.convergenceText.text("");
-    }
-    
-  }, [counts, trueProb, totalFlips]);
-  
+  }, [compact, counts, reducedMotion, totalFlips, trueProb, width]);
+
   // Calculate statistics
   let observedHeadsProb;
   if (totalFlips === 0) {
@@ -496,7 +442,6 @@ export default function CoinFlipSimulation() {
   
   const difference = totalFlips > 0 ? Math.abs(observedHeadsProb - trueProb) : 0;
   const standardError = totalFlips > 0 ? Math.sqrt(trueProb * (1 - trueProb) / totalFlips) : 0;
-  const marginOfError = 1.96 * standardError; // 95% CI
   
   return (
     <VisualizationContainer title="Law of Large Numbers: Bernoulli Trials" className="p-2">
@@ -517,37 +462,41 @@ export default function CoinFlipSimulation() {
             
             <div className="space-y-3">
               <div>
-                <label className="block text-sm font-medium text-neutral-300 mb-1">
-                  True Probability <span dangerouslySetInnerHTML={{ __html: `\\(p\\)` }} />
+                <label htmlFor={inputId} className="block text-sm font-medium text-neutral-300 mb-1">
+                  Probability of heads <span dangerouslySetInnerHTML={{ __html: `\\(p\\)` }} />
                 </label>
                 <RangeSlider
                   value={trueProb}
-                  onChange={setTrueProb}
+                  id={inputId}
+                  onChange={changeProbability}
                   {...SliderPresets.probability}
                 />
-                <p className="text-xs text-gray-500 mt-1">
-                  Drag the theoretical bars to adjust probability
+                <p className="text-xs text-neutral-400 mt-1">
+                  Changing the probability with the slider or bars starts a new sample.
                 </p>
               </div>
             </div>
             
-            <ControlGroup label="Sample Size per Trial">
+            <ControlGroup label="Trials per batch">
               <div className="flex items-center gap-2">
                 <input
                   type="number"
+                  aria-label="Trials per batch"
+                  aria-invalid={!validCount}
                   min="1"
                   max="1000"
                   value={inputValue}
                   onChange={e => {
                     setInputValue(e.target.value);
-                    const num = parseInt(e.target.value, 10);
-                    if (!isNaN(num)) setSampleCount(Math.min(1000, Math.max(1, num)));
+                    const num = Number(e.target.value);
+                    if (Number.isInteger(num) && num >= 1 && num <= 1000) setSampleCount(num);
                   }}
                   onBlur={() => inputValue === "" && setInputValue(String(sampleCount))}
                   className={cn(components.input, "w-24")}
                 />
                 <span className="text-sm text-neutral-400">trials</span>
               </div>
+              {!validCount && <p role="alert" className="text-sm text-amber-300">Enter a whole number from 1 to 1000.</p>}
             </ControlGroup>
             
             <div className="space-y-2">
@@ -562,13 +511,14 @@ export default function CoinFlipSimulation() {
                   Single Trial
                 </button>
                 <button
+                  disabled={!validCount}
                   onClick={handleMultipleFlip}
                   className={cn(
                     "flex-1 px-3 py-1.5 rounded text-sm font-medium transition-colors",
-                    "bg-emerald-600 hover:bg-emerald-700 text-white"
+                    "bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
                   )}
                 >
-                  Run {sampleCount} Trials
+                  {validCount ? `Run ${sampleCount} ${sampleCount === 1 ? 'Trial' : 'Trials'}` : 'Run trials'}
                 </button>
               </div>
               <button
@@ -603,7 +553,7 @@ export default function CoinFlipSimulation() {
                   <span className="text-neutral-400">
                     Sample Proportion <span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p}\\)` }} />:
                   </span>
-                  <span className="font-mono text-white">{(observedHeadsProb).toFixed(4)}</span>
+                  <span className="font-mono text-white">{totalFlips ? observedHeadsProb.toFixed(4) : '—'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-400">True Probability <span dangerouslySetInnerHTML={{ __html: `\\(p\\)` }} />:</span>
@@ -611,129 +561,38 @@ export default function CoinFlipSimulation() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-neutral-400">Absolute Error:</span>
-                  <span className={cn(
-                    "font-mono",
-                    difference < marginOfError ? "text-green-400" : "text-yellow-400"
-                  )}>
-                    {(difference).toFixed(4)}
-                  </span>
+                  <span className="font-mono text-white">{totalFlips ? difference.toFixed(4) : '—'}</span>
                 </div>
-                {totalFlips > 10 && (
-                  <>
-                    <div className="flex justify-between text-xs mt-1">
-                      <span className="text-neutral-500">Standard Error:</span>
-                      <span className="font-mono text-neutral-300">{(standardError).toFixed(4)}</span>
-                    </div>
-                    <div className="flex justify-between text-xs">
-                      <span className="text-neutral-500">95% CI Margin:</span>
-                      <span className="font-mono text-neutral-300">±{(marginOfError).toFixed(4)}</span>
-                    </div>
-                  </>
-                )}
+                <div className="flex justify-between">
+                  <span className="text-neutral-400">Standard error</span>
+                  <span className="font-mono text-white">{totalFlips ? standardError.toFixed(4) : '—'}</span>
+                </div>
               </div>
             </div>
           </VisualizationSection>
-          
-          <VisualizationSection className="p-3">
-            <h4 className="text-sm font-semibold text-purple-400 mb-2">Statistical Insights</h4>
-            
-            <div className="space-y-2 text-xs text-neutral-300">
-              {totalFlips === 0 && (
-                <div>
-                  <p className="text-purple-200">🎯 Ready to demonstrate the Law of Large Numbers</p>
-                  <p className="text-purple-300 mt-1">
-                    This fundamental theorem shows that sample means converge to population means as <span dangerouslySetInnerHTML={{ __html: `\\(n \\to \\infty\\)` }} />.
-                  </p>
-                  <div className="mt-2 p-2 bg-indigo-900/30 rounded">
-                    <p className="text-indigo-300">
-                      💡 <strong>Key Concept:</strong> The standard error decreases proportionally to <span dangerouslySetInnerHTML={{ __html: `\\(\\frac{1}{\\sqrt{n}}\\)` }} />
-                    </p>
-                  </div>
-                </div>
-              )}
-              
-              {totalFlips > 0 && totalFlips <= 30 && (
-                <div>
-                  <p className="text-purple-200">📊 High Variability Phase (n = {totalFlips})</p>
-                  <p className="text-purple-300 mt-1">
-                    With small sample size, the sample proportion <span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p} = ${observedHeadsProb.toFixed(3)}\\)` }} /> 
-                    exhibits high variance around <span dangerouslySetInnerHTML={{ __html: `\\(p = ${trueProb}\\)` }} />.
-                  </p>
-                  <div className="mt-2 p-2 bg-amber-900/30 rounded">
-                    <p className="text-amber-300">
-                      🎮 <strong>Challenge:</strong> Reach n = 30 to observe variance reduction
-                    </p>
-                  </div>
-                </div>
-              )}
-              
-              {totalFlips > 30 && totalFlips <= 100 && (
-                <div>
-                  <p className="text-purple-200">📈 Variance Reduction Phase (n = {totalFlips})</p>
-                  <div className="mt-2 p-2 bg-purple-900/20 border border-purple-600/30 rounded">
-                    <div className="text-xs text-purple-300">
-                      🎯 Approaching Central Limit Theorem conditions
-                    </div>
-                    <div className="mt-1.5">
-                      <div className="w-full bg-purple-900/30 rounded-full h-1.5">
-                        <div 
-                          className="bg-purple-500 h-1.5 rounded-full transition-all duration-300"
-                          style={{ width: `${Math.min((totalFlips / 100) * 100, 100)}%` }}
-                        />
-                      </div>
-                      <div className="text-center mt-1 text-purple-400 font-mono" style={{ fontSize: '10px' }}>
-                        {totalFlips}/100 trials
-                      </div>
-                    </div>
-                  </div>
-                  <p className="text-purple-300 mt-2">
-                    Current SE = {standardError.toFixed(4)}, theoretical minimum for n=100: {Math.sqrt(trueProb * (1 - trueProb) / 100).toFixed(4)}
-                  </p>
-                </div>
-              )}
-              
-              {totalFlips > 100 && totalFlips <= 500 && (
-                <div>
-                  <p className="text-purple-200">📊 Convergence Demonstration (n = {totalFlips})</p>
-                  <div className="mt-2 p-2 bg-green-900/20 border border-green-600/30 rounded">
-                    <p className="text-green-300">
-                      95% Confidence Interval: [{Math.max(0, observedHeadsProb - marginOfError).toFixed(4)}, {Math.min(1, observedHeadsProb + marginOfError).toFixed(4)}]
-                    </p>
-                    <p className="text-green-300 mt-1">
-                      Interval width: {(2 * marginOfError).toFixed(4)} {trueProb >= observedHeadsProb - marginOfError && trueProb <= observedHeadsProb + marginOfError ? "(contains true p ✓)" : "(does not contain true p)"}
-                    </p>
-                  </div>
-                </div>
-              )}
-              
-              {totalFlips > 500 && (
-                <div>
-                  <p className="text-green-400 font-semibold mb-1">
-                    ✨ Strong Convergence Achieved (n = {totalFlips})
-                  </p>
-                  <div className="mt-2 space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">Relative Error:</span>
-                      <span className="text-emerald-400 font-mono">{(difference / Math.max(0.001, trueProb) * 100).toFixed(2)}%</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-400">CI Width/p Ratio:</span>
-                      <span className="text-purple-400 font-mono">{(2 * marginOfError / Math.max(0.001, trueProb)).toFixed(3)}</span>
-                    </div>
-                  </div>
-                  <p className="text-purple-300 mt-2">
-                    The convergence rate follows <span dangerouslySetInnerHTML={{ __html: `\\(O(n^{-1/2})\\)` }} /> as predicted by theory.
-                  </p>
-                </div>
-              )}
-            </div>
+
+          <VisualizationSection className="px-3 pb-3 text-sm leading-relaxed text-neutral-300">
+            {totalFlips === 0 ? (
+              <p>Try ten tosses. Does the proportion of heads move closer to the chosen probability with every new toss?</p>
+            ) : (
+              <p>
+                You observed <span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p} ${Number(observedHeadsProb.toFixed(3)) === observedHeadsProb ? '=' : '\\approx'} ${observedHeadsProb.toFixed(3)}\\)` }} />
+                {' '}with <span dangerouslySetInnerHTML={{ __html: `\\(p = ${trueProb}\\)` }} />.
+                {standardError === 0
+                  ? ' Every toss has the same outcome at this probability.'
+                  : ' Four times as many independent tosses would halve the standard error. The observed gap can grow from one toss to the next.'}
+              </p>
+            )}
           </VisualizationSection>
         </div>
-        
+
         {/* Right Panel - Visualization */}
         <div className="lg:w-2/3">
-          <GraphContainer height="700px">
-            <svg ref={svgRef} style={{ width: "100%", height: 700 }} />
+          <GraphContainer height="auto">
+            <svg ref={svgRef} role="img" aria-label={totalFlips
+              ? `Heads in ${counts[0]} of ${totalFlips} trials. Probability of heads ${trueProb}.`
+              : `No trials yet. Probability of heads ${trueProb}.`}
+              style={{ width: "100%", display: "block", height: "auto" }} />
           </GraphContainer>
         </div>
       </div>

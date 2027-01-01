@@ -1,9 +1,9 @@
 "use client";
 import React, { useRef, useState } from 'react';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { 
   VisualizationContainer, 
   VisualizationSection,
-  GraphContainer,
   StatsDisplay,
   ControlGroup 
 } from '../ui/VisualizationContainer';
@@ -13,6 +13,9 @@ const CANVAS_SIZE = 500;
 
 function PointEstimation() {
   const canvasRef = useRef(null);
+  const frame = useRef(null);
+  const [running, setRunning] = useState(false);
+  const reducedMotion = useReducedMotion();
   const [m, setM] = useState(0);
   const [n, setN] = useState(0);
 
@@ -61,41 +64,53 @@ function PointEstimation() {
     ctx.fill();
     ctx.closePath();
     
-    // Update counts
-    setN(prevN => prevN + 1);
-    if (inside) setM(prevM => prevM + 1);
+    return inside;
   };
 
-  // Drop N dots with animation
-  const dropDots = (count, delay) => {
+  function dropDots(count) {
+    if (frame.current !== null) return;
     let dropped = 0;
-    function drop() {
-      drawDot();
-      dropped++;
+    const start = performance.now();
+    setRunning(true);
+    function drawBatch(now) {
+      const target = reducedMotion ? count : Math.min(count, Math.ceil(Math.max(0, now - start) * count / 1000));
+      let inside = 0;
+      for (let i = dropped; i < target; i++) if (drawDot()) inside++;
+      const added = target - dropped;
+      setN(previous => previous + added);
+      setM(previous => previous + inside);
+      dropped = target;
       if (dropped < count) {
-        setTimeout(drop, delay);
+        frame.current = requestAnimationFrame(drawBatch);
+      } else {
+        frame.current = null;
+        setRunning(false);
       }
     }
-    drop();
-  };
+    frame.current = requestAnimationFrame(drawBatch);
+  }
 
-  // Reset everything
-  const handleReset = () => {
+  function handleReset() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    setRunning(false);
     setM(0);
     setN(0);
     drawBase();
-  };
+  }
 
-  // Draw base when component mounts
   React.useEffect(() => {
     drawBase();
+    return () => {
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    };
   }, []);
 
   // compute π̂ for display
   const piEstimate = n === 0 ? '—' : formatNumber(4 * m / n, 4);
 
   return (
-    <VisualizationContainer title="Point Estimation">
+    <VisualizationContainer title="Estimating π with random points">
       <div className="grid md:grid-cols-2 gap-6">
         {/* Left: Text and formulas */}
         <VisualizationSection>
@@ -157,13 +172,15 @@ function PointEstimation() {
               <div className="flex flex-wrap gap-3">
                 <button
                   className={cn(components.button.base, components.button.primary)}
-                  onClick={() => dropDots(100, 10)}
+                  disabled={running}
+                  onClick={() => dropDots(100)}
                 >
                   Drop 100 Samples
                 </button>
                 <button
                   className={cn(components.button.base, components.button.primary)}
-                  onClick={() => dropDots(1000, 1)}
+                  disabled={running}
+                  onClick={() => dropDots(1000)}
                 >
                   Drop 1000 Samples
                 </button>
@@ -180,16 +197,16 @@ function PointEstimation() {
         
         {/* Right: Canvas */}
         <VisualizationSection>
-          <GraphContainer height={`${CANVAS_SIZE}px`}>
+          <div className="rounded-md bg-neutral-900 p-3">
             <canvas
               ref={canvasRef}
               width={CANVAS_SIZE}
               height={CANVAS_SIZE}
-              className="w-full h-full rounded"
+              className="mx-auto block aspect-square h-auto w-full rounded"
               style={{ maxWidth: `${CANVAS_SIZE}px`, maxHeight: `${CANVAS_SIZE}px` }}
               aria-label="Drop samples visualization"
             />
-          </GraphContainer>
+          </div>
           
           <div className="mt-4 space-y-2">
             <div className="flex items-center gap-2">
