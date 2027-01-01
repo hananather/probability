@@ -1,13 +1,19 @@
 'use client';
 
 import React, { useId, useState } from 'react';
+import Link from 'next/link';
 import { ChevronDown, HelpCircle } from 'lucide-react';
 import { cn } from '../../../lib/design-system';
 
 const faqs = [
   {
     question: "What if I'm struggling with the math prerequisites?",
-    answer: "Start with the prerequisites guide to review the mathematics you need. Chapter 1 introduces outcomes, events, and counting before conditional probability and Bayes' theorem. Work through a concrete example, then connect its diagram to the notation."
+    answer: (
+      <>
+        Use the <Link className="text-teal-300 underline underline-offset-4" href="/prerequisites" prefetch={false}>prerequisites guide</Link> to review the mathematics you need.{' '}
+        <Link className="text-teal-300 underline underline-offset-4" href="/chapter1" prefetch={false}>Chapter 1</Link> introduces outcomes, events and counting before conditional probability and Bayes’ theorem. Work through a concrete example, then connect its diagram to the notation.
+      </>
+    )
   },
   {
     question: "How long does each chapter take to complete?",
@@ -22,8 +28,12 @@ const faqs = [
     answer: "Predict what will happen before changing a parameter. Compare the graph with your prediction, then explain the result using the formula and its assumptions. The visualization gives you evidence to reason about; the worked examples and practice questions help you check that reasoning."
   },
   {
-    question: "Is this suitable for my course (MAT 2377 or similar)?",
-    answer: "The curriculum covers probability and statistics topics used in engineering courses, including MAT 2377. Compare the chapter list with your own syllabus, and use your instructor's definitions and requirements for assessed work."
+    question: "Does this cover Probability and Statistics for Engineers?",
+    answer: (
+      <>
+        The lessons cover topics in uOttawa’s <a className="text-teal-300 underline underline-offset-4" href="https://catalogue.uottawa.ca/en/courses/sta/">STA 2391</a> (formerly MAT 2377). Compare the chapter list with your syllabus and follow your instructor’s requirements for assessed work.
+      </>
+    )
   },
   {
     question: "Do I need to install any software?",

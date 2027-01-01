@@ -7,8 +7,9 @@ import { ActiveProgressProvider } from '../components/shared/ActiveProgressProvi
 import { MATHJAX_CONFIG_SCRIPT } from '@/lib/mathjax/config';
 
 export const metadata = {
-  title: 'Probability Lab - MAT 2377',
-  description: 'Interactive probability and statistics learning platform for engineering students',
+  title: 'Probability Lab',
+  icons: { icon: { url: '/probability.svg', type: 'image/svg+xml', sizes: 'any' } },
+  description: 'Explore probability and statistics through simulations, worked examples and practice problems for engineering students.',
 };
 
 export const viewport = {

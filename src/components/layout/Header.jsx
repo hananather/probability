@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, FileText, ListChecks, UserRound } from 'lucide-react';
+import { FileText, ListChecks, UserRound } from 'lucide-react';
 
 import { getAuthConfig } from '@/lib/auth/config';
 import { useProgress } from '@/hooks/useProgress';
@@ -26,13 +27,13 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-neutral-800 bg-neutral-900/95 backdrop-blur supports-[backdrop-filter]:bg-neutral-900/75">
-      <div className="container mx-auto px-4">
-        <div className="flex h-16 items-center gap-3 sm:gap-4">
+      <div className="container mx-auto px-2 min-[360px]:px-4">
+        <div className="flex h-16 items-center gap-2 min-[360px]:gap-3 sm:gap-4">
           <SidebarTrigger />
           {/* Logo */}
           <Link href="/" className="flex min-w-0 flex-1 items-center gap-2">
-            <BarChart3 className="h-5 w-5 shrink-0 text-teal-400 sm:h-6 sm:w-6" aria-hidden="true" />
-            <span className="truncate text-base font-bold text-white sm:text-xl">Probability Lab</span>
+            <Image src="/probability.svg" alt="" width={28} height={28} unoptimized className="h-6 w-6 shrink-0 sm:h-7 sm:w-7" />
+            <span className="truncate text-sm font-bold text-white min-[360px]:text-base sm:text-xl">Probability Lab</span>
           </Link>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
