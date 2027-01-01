@@ -24,10 +24,13 @@ vi.mock('next/dynamic', () => ({
 
 describe('landing scroll updates', () => {
   let environment;
+  let desktop;
   let observers;
   let scrollTop;
   beforeEach(() => {
     environment = installMotionEnvironment();
+    desktop = Object.assign(new EventTarget(), { matches: true });
+    window.matchMedia.mockImplementation(query => query === '(min-width: 64rem)' ? desktop : environment.media);
     observers = installObserverMock('ResizeObserver');
     scrollTop = 0;
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollTop);
@@ -36,6 +39,45 @@ describe('landing scroll updates', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 800 });
   });
   afterEach(() => { environment.restore(); });
+
+  it('skips journey measurements while the shortcuts are hidden and resyncs after switching widths', () => {
+    desktop.matches = false;
+    const addListener = vi.spyOn(window, 'addEventListener');
+    const removeMediaListener = vi.spyOn(desktop, 'removeEventListener');
+    const { unmount } = render(<LandingAcademic />);
+    expect(addListener).not.toHaveBeenCalledWith('scroll', expect.any(Function), expect.anything());
+    expect(observers).toHaveLength(0);
+    scrollTop = 400;
+    fireEvent.scroll(window);
+    fireEvent.resize(window);
+    expect(environment.requestFrame).not.toHaveBeenCalled();
+
+    const changeWidth = matches => act(() => {
+      desktop.matches = matches;
+      desktop.dispatchEvent(new Event('change'));
+    });
+    changeWidth(true);
+    expect(environment.frames.size).toBe(1);
+    act(() => environment.flushFrames(0));
+    expect(screen.getByTestId('journey-state')).toHaveAttribute('data-progress', '0.4');
+
+    fireEvent.scroll(window);
+    expect(environment.frames.size).toBe(1);
+    changeWidth(false);
+    expect(observers[0].disconnect).toHaveBeenCalledOnce();
+    expect(environment.frames.size).toBe(0);
+    scrollTop = 700;
+    fireEvent.scroll(window);
+    fireEvent.resize(window);
+    observers[0].callback();
+    expect(environment.frames.size).toBe(0);
+
+    changeWidth(true);
+    act(() => environment.flushFrames(16));
+    expect(screen.getByTestId('journey-state')).toHaveAttribute('data-progress', '0.7');
+    unmount();
+    expect(removeMediaListener).toHaveBeenCalledWith('change', expect.any(Function));
+  });
 
   it('coalesces events into one frame and keeps chapter IDs when sections load out of order', () => {
     const addListener = vi.spyOn(window, 'addEventListener');

@@ -6,7 +6,7 @@ import { Info, BookOpen, Calculator, BarChart, Target, Brain, FlaskConical, Tren
 import { useMathJax } from '../../hooks/useMathJax';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Button } from '../ui/button';
+import { buttonVariants } from '../ui/button';
 
 // Define the complete concept hierarchy
 const conceptHierarchy = {
@@ -21,7 +21,7 @@ const conceptHierarchy = {
       color: '#10b981',
       concepts: [
         { name: 'Sample Space', formula: '\\(S = \\{\\text{all outcomes}\\}\\)' },
-        { name: 'Basic Probability', formula: '\\(P(A) = \\frac{n(A)}{n(S)}\\)' },
+        { name: 'Probability for equally likely outcomes', formula: '\\(P(A) = \\frac{n(A)}{n(S)}\\)' },
         { name: 'Conditional Probability', formula: '\\(P(A|B) = \\frac{P(A \\cap B)}{P(B)}\\)' },
         { name: 'Bayes Theorem', formula: '\\(P(A|B) = \\frac{P(B|A)P(A)}{P(B)}\\)' },
         { name: 'Combinatorics', formula: '\\(C(n,r) = \\frac{n!}{r!(n-r)!}\\)' }
@@ -54,7 +54,7 @@ const conceptHierarchy = {
         { name: 'Normal Distribution', formula: '\\(N(\\mu, \\sigma^2)\\)' },
         { name: 'Z-Score', formula: '\\(Z = \\frac{X - \\mu}{\\sigma}\\)' },
         { name: 'Exponential', formula: '\\(f(x) = \\lambda e^{-\\lambda x}\\)' },
-        { name: 'Central Limit Theorem', formula: '\\(\\bar{X} \\sim N(\\mu, \\frac{\\sigma^2}{n})\\)' }
+        { name: 'Central limit theorem (large i.i.d. sample, finite variance)', formula: '\\(\\bar{X} \\overset{\\mathrm{approx}}{\\sim} N(\\mu, \\frac{\\sigma^2}{n})\\)' }
       ],
       children: []
     },
@@ -67,7 +67,7 @@ const conceptHierarchy = {
       concepts: [
         { name: 'Mean', formula: '\\(\\bar{x} = \\frac{\\sum x_i}{n}\\)' },
         { name: 'Standard Deviation', formula: '\\(s = \\sqrt{\\frac{\\sum(x_i - \\bar{x})^2}{n-1}}\\)' },
-        { name: 'Sampling Distribution', formula: '\\(\\bar{X} \\sim N(\\mu, \\frac{\\sigma^2}{n})\\)' },
+        { name: 'Sample mean for an i.i.d. normal sample', formula: '\\(\\bar{X} \\sim N(\\mu, \\frac{\\sigma^2}{n})\\)' },
         { name: 'Standard Error', formula: '\\(SE = \\frac{\\sigma}{\\sqrt{n}}\\)' }
       ],
       children: []
@@ -83,7 +83,7 @@ const conceptHierarchy = {
         { name: 'Confidence Interval', formula: '\\(\\bar{x} \\pm z_{\\alpha/2} \\cdot SE\\)' },
         { name: 'Margin of Error', formula: '\\(ME = z_{\\alpha/2} \\cdot SE\\)' },
         { name: 't-Distribution', formula: '\\(t_{n-1}\\)' },
-        { name: 'Sample Size', formula: '\\(n = \\left(\\frac{z_{\\alpha/2} \\cdot \\sigma}{E}\\right)^2\\)' }
+        { name: 'Sample size for a mean (round up)', formula: '\\(n = \\left\\lceil\\left(\\frac{z_{\\alpha/2} \\cdot \\sigma}{E}\\right)^2\\right\\rceil\\)' }
       ],
       children: []
     },
@@ -139,7 +139,8 @@ const connections = [
  */
 function ConceptFlowchart() {
   const [hoveredNode, setHoveredNode] = useState(null);
-  const [selectedChapter, setSelectedChapter] = useState(null);
+  const [highlightedChapter, setHighlightedChapter] = useState(null);
+  const selectedChapter = hoveredNode?.id;
   const [isMobile, setIsMobile] = useState(false);
   const [focusedChapterIndex, setFocusedChapterIndex] = useState(0);
   const svgRef = useRef(null);
@@ -174,13 +175,13 @@ function ConceptFlowchart() {
     else if (event.key === 'Escape') {
       event.preventDefault();
       setHoveredNode(null);
-      setSelectedChapter(null);
+      setHighlightedChapter(null);
       return;
     } else if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     setFocusedChapterIndex(nextIndex);
     setHoveredNode(chapters[nextIndex]);
-    setSelectedChapter(chapters[nextIndex].id);
+    setHighlightedChapter(chapters[nextIndex].id);
   };
 
   useEffect(() => {
@@ -234,6 +235,7 @@ function ConceptFlowchart() {
       
       if (source && target) {
         const link = linkGroup.append('g')
+          .datum(conn)
           .attr('class', 'link-group')
           .style('opacity', 0.2);
 
@@ -260,7 +262,6 @@ function ConceptFlowchart() {
     
     nodes.each(function(chapter) {
       const node = d3.select(this);
-      const chapterIndex = chapters.indexOf(chapter);
 
       // Outer glow effect
       node.append('circle')
@@ -269,12 +270,11 @@ function ConceptFlowchart() {
         .attr('opacity', 0.1);
 
       // Main circle
-      const circle = node.append('circle')
+      node.append('circle')
+        .attr('class', 'chapter-circle')
         .attr('r', nodeRadius)
         .attr('fill', `${chapter.color}20`)
         .attr('stroke', chapter.color)
-        .attr('stroke-width', focusedChapterIndex === chapterIndex ? 3 : 2)
-        .attr('stroke-dasharray', focusedChapterIndex === chapterIndex && !isMobile ? '5,2' : 'none')
         .style('transition', 'all 0.3s ease');
 
       // Chapter number
@@ -293,51 +293,25 @@ function ConceptFlowchart() {
         .attr('fill', '#f3f4f6')
         .attr('font-size', isMobile ? '9px' : '11px')
         .attr('font-weight', '500')
-        .text(chapter.shortName);
+        .text(isMobile ? chapter.shortName.replace(/ RV$/, '') : chapter.shortName);
 
-      // Interaction effects (hover for desktop, click/tap for mobile)
-      if (isMobile) {
-        // Mobile: Use click/tap events to navigate directly
-        node.on('click', function() {
-          // Navigate to chapter on click
-          navigateToChapter(chapter.id);
-        });
-      } else {
-        // Desktop: Use hover events
+      node.on('click', () => navigateToChapter(chapter.id));
+      if (!isMobile) {
         node.on('mouseenter', function() {
-          d3.select(this).select('circle:nth-child(2)')
+          d3.select(this).select('.chapter-circle')
             .attr('r', nodeRadius + 3)
             .attr('fill', `${chapter.color}40`);
           
           setHoveredNode(chapter);
-          setSelectedChapter(chapter.id);
-
-          // Highlight connected paths
-          connections.forEach(conn => {
-            if (conn.source === chapter.id || conn.target === chapter.id) {
-              linkGroup.selectAll('.link-group')
-                .style('opacity', d => {
-                  const matchesConn = connections.find(c => 
-                    (c.source === conn.source && c.target === conn.target) ||
-                    (c.source === conn.target && c.target === conn.source)
-                  );
-                  return matchesConn ? 0.8 : 0.1;
-                });
-            }
-          });
+          setHighlightedChapter(chapter.id);
         });
 
         node.on('mouseleave', function() {
-          d3.select(this).select('circle:nth-child(2)')
+          d3.select(this).select('.chapter-circle')
             .attr('r', nodeRadius)
             .attr('fill', `${chapter.color}20`);
           
-          linkGroup.selectAll('.link-group').style('opacity', 0.2);
-        });
-        
-        // Add click handler for navigation on desktop
-        node.on('click', function() {
-          navigateToChapter(chapter.id);
+          setHighlightedChapter(null);
         });
       }
     });
@@ -360,7 +334,19 @@ function ConceptFlowchart() {
       .attr('font-weight', 'bold')
       .text('Statistics');
 
-  }, [isMobile, focusedChapterIndex, navigateToChapter]);
+  }, [isMobile, navigateToChapter]);
+
+  // Keep the last preview available while the student moves to the chapter link.
+  useEffect(() => {
+    const svg = d3.select(svgRef.current);
+    svg.selectAll('.chapter-circle')
+      .attr('stroke-width', (_, i) => focusedChapterIndex === i ? 3 : 2)
+      .attr('stroke-dasharray', (_, i) => focusedChapterIndex === i && !isMobile ? '5,2' : 'none');
+    svg.selectAll('.link-group').style('opacity', ({ source, target }) => {
+      if (!highlightedChapter || isMobile) return 0.2;
+      return source === highlightedChapter || target === highlightedChapter ? 0.8 : 0.1;
+    });
+  }, [isMobile, navigateToChapter, focusedChapterIndex, highlightedChapter]);
 
   // Generate screen reader description
   const getScreenReaderDescription = () => {
@@ -379,7 +365,7 @@ function ConceptFlowchart() {
           <h2 className="text-lg sm:text-xl font-bold text-white">Interactive Course Map</h2>
           <div className="flex flex-col items-end">
             <p className="text-xs text-gray-400 mt-1 sm:mt-0">
-              {isMobile ? 'Tap chapters to explore' : 'Hover over chapters to explore concepts'}
+              {isMobile ? 'Tap a chapter to open it' : 'Hover over chapters to explore concepts'}
             </p>
             {!isMobile && (
               <p className="text-xs text-gray-500 mt-0.5">
@@ -399,6 +385,10 @@ function ConceptFlowchart() {
               role="group"
               tabIndex={isMobile ? -1 : 0}
               onKeyDown={handleMapKeyDown}
+              onFocus={() => {
+                if (!isMobile) setHighlightedChapter(conceptHierarchy.children[focusedChapterIndex].id);
+              }}
+              onBlur={() => setHighlightedChapter(null)}
               aria-label="Course concept flowchart"
               aria-describedby="flowchart-description"
             />
@@ -408,7 +398,7 @@ function ConceptFlowchart() {
           </div>
 
           {/* Concept Details */}
-          <div className={isMobile ? 'w-full' : 'w-[380px] flex-shrink-0'}>
+          <div hidden={isMobile && !hoveredNode} className={isMobile ? 'w-full' : 'w-[380px] flex-shrink-0'}>
             {hoveredNode ? (
               <div 
                 ref={contentRef}
@@ -444,26 +434,23 @@ function ConceptFlowchart() {
                   </div>
                 </div>
                 
-                {/* Add Start Chapter button */}
                 <div className="mt-4">
-                  <Link href={`/chapter${hoveredNode.id.replace('ch', '')}`}>
-                    <Button 
-                      size="sm" 
-                      className="w-full group"
-                      style={{ backgroundColor: hoveredNode.color }}
-                    >
-                      Start {hoveredNode.shortName}
-                      <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                    </Button>
+                  <Link
+                    href={`/chapter${hoveredNode.id.replace('ch', '')}`}
+                    className={buttonVariants({ size: 'sm', className: 'w-full group' })}
+                    style={{ backgroundColor: hoveredNode.color }}
+                  >
+                    Start {hoveredNode.shortName}
+                    <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
                   </Link>
                 </div>
               </div>
-            ) : (
-              <div className={`${isMobile ? 'p-6' : 'h-full p-8'} flex items-center justify-center rounded-lg bg-gray-800/30 border border-gray-700/30`}>
+            ) : !isMobile && (
+              <div className="h-full p-8 flex items-center justify-center rounded-lg bg-gray-800/30 border border-gray-700/30">
                 <div className="text-center">
-                  <Info size={isMobile ? 24 : 32} className="text-gray-600 mx-auto mb-3" />
-                  <p className={`${isMobile ? 'text-xs' : 'text-sm'} text-gray-500`}>
-                    {isMobile ? 'Tap a chapter to see its key concepts' : 'Hover over a chapter to see its key concepts and formulas'}
+                  <Info size={32} className="text-gray-600 mx-auto mb-3" />
+                  <p className="text-sm text-gray-500">
+                    Hover over a chapter to see its key concepts and formulas
                   </p>
                 </div>
               </div>
@@ -478,10 +465,9 @@ function ConceptFlowchart() {
             {conceptHierarchy.children.map((chapter) => (
               <li key={chapter.id}>
                 <button
-                  onClick={() => {
-                    setHoveredNode(chapter);
-                    setSelectedChapter(chapter.id);
-                  }}
+                  onFocus={() => setHighlightedChapter(chapter.id)}
+                  onBlur={() => setHighlightedChapter(null)}
+                  onClick={() => setHoveredNode(chapter)}
                   aria-label={`${chapter.name}. Contains ${chapter.concepts.length} concepts`}
                   aria-pressed={selectedChapter === chapter.id}
                 >

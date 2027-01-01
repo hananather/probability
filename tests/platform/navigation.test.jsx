@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { CURRICULUM } from '@/lib/curriculum/manifest';
+import ChapterGrid from '@/components/landing/components/ChapterGrid';
 import ChapterCard from '@/components/landing/components/ChapterCard';
 import { RangeSlider, SliderPresets } from '@/components/ui/RangeSlider';
 
@@ -14,6 +16,21 @@ const chapter = { title: 'Probability Foundations', description: 'Explore outcom
 const Visualization = ({ isActive }) => <span data-testid="visualization" data-active={String(isActive)} />;
 
 describe('chapter navigation', () => {
+  it('only links published chapters and distinguishes required lessons from bonus sections', () => {
+    render(<ChapterGrid />);
+    const chapters = CURRICULUM.chapters.filter(chapter => chapter.published);
+    const cards = screen.getAllByRole('listitem');
+    expect(cards).toHaveLength(chapters.length);
+    chapters.forEach(({ route, lessons }, index) => {
+      const sections = lessons.filter(lesson => lesson.published);
+      const bonus = sections.filter(lesson => !lesson.required).length;
+      const expected = `${sections.length - bonus} sections${bonus ? ` + ${bonus} bonus` : ''}`;
+      expect(cards[index].querySelector('a')).toHaveAttribute('href', route);
+      expect(cards[index]).toHaveTextContent(expected);
+    });
+    expect(screen.queryByRole('link', { name: /Chapter 8/ })).toBeNull();
+  });
+
   it('makes the visible chapter CTA one native link, even if progress cannot be saved', async () => {
     progress.start.mockRejectedValueOnce(new Error('Storage unavailable'));
     const { container } = render(<ChapterCard chapter={chapter} index={0} visualization={Visualization} />);

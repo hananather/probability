@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/chapter1/01-foundations
 vi.mock('@/components/ui/sidebar', () => ({ SidebarTrigger: () => <button>Open menu</button> }));
 
 const stores = [];
-afterEach(() => { cleanup(); stores.splice(0).forEach(store => store.dispose()); });
+afterEach(() => { vi.unstubAllEnvs(); cleanup(); stores.splice(0).forEach(store => store.dispose()); });
 function setup({ persistence = memoryPersistence(), legacyStorage = storageWith() } = {}) {
   const store = createProgressStore(environment(persistence, { legacyStorage }));
   stores.push(store);
@@ -43,6 +43,19 @@ const ready = () => waitFor(() => expect(screen.getByRole('tab', { name: 'founda
 const studied = id => screen.getByRole('tab', { name: `${id} Completed` });
 
 describe('shared canonical lesson progress', () => {
+  it('offers mobile progress instead of a dead sign-in link in guest-only builds', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+    const { store } = setup();
+    await store.hydrate();
+    const page = render(<Header />);
+    expect(screen.getByRole('link', { name: 'Progress' })).toHaveAttribute('href', '/progress');
+    expect(screen.queryByRole('link', { name: 'Sign in with email' })).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_testingOnly123456789');
+    page.rerender(<Header />);
+    expect(screen.getByRole('link', { name: 'Sign in with email' })).toHaveAttribute('href', '/auth/sign-in');
+  });
+
   it('updates the hub, real Header, and real dashboard from the same child completion facts', async () => {
     const { store, legacyStorage } = setup();
     await store.hydrate();

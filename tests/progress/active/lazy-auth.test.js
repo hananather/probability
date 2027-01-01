@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
+import { ActiveProgressProvider } from '@/components/shared/ActiveProgressProvider';
+import { useActiveProgress } from '@/contexts/ActiveProgressContext';
 import { createActiveProgressController, ACTIVE_PROGRESS_SERVER_SNAPSHOT } from '@/lib/progress/active';
 import { A, B, ACTIVITY, activeFixture, deferred } from './helpers';
 
@@ -39,6 +41,39 @@ it('keeps the browser SDK module cold for SSR and configured guest hydration, st
   expect(browser.evaluations).toBe(1);
   await f.controller.reconcile();
   expect(browser.factory).toHaveBeenCalledTimes(1);
+});
+
+it('hydrates and saves guest study without account checks when the build has no account configuration', async () => {
+  const listenAuthHints = vi.fn();
+  const f = subject({ accountsEnabled: false, listenAuthHints });
+  const listen = vi.spyOn(f.eventTarget, 'addEventListener');
+  f.setAccount(A);
+  await f.controller.start();
+  await waitFor(() => expect(f.controller.getSnapshot().state.loading).toBe(false));
+  const binding = f.controller.getSnapshot();
+  expect(binding).toMatchObject({ configured: false, account: null, sessionStatus: 'guest', sessionError: null });
+  expect(binding.store).toBe(f.guest);
+  expect(await binding.store.completeActivity(ACTIVITY)).toBe(true);
+  for (const type of ['online', 'focus']) f.eventTarget.dispatchEvent(new Event(type));
+  await f.controller.reconnect();
+  await f.controller.reconcile();
+  f.controller.stop();
+  await f.controller.start();
+  expect(f.controller.isCurrentBinding(binding.store, binding.generation)).toBe(false);
+  expect(f.controller.getSnapshot().state.data.activities[ACTIVITY]).toBeDefined();
+  expect(listen).not.toHaveBeenCalled();
+  expect(listenAuthHints).not.toHaveBeenCalled();
+  expect(f.fetchImpl).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('uses build configuration to decide whether to check a session (configured: %s)', async enabled => {
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', enabled ? 'https://example.invalid' : '');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_testingOnly123456789');
+  const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+  const { result } = renderHook(useActiveProgress, { wrapper: ActiveProgressProvider });
+  await waitFor(() => expect(result.current.sessionStatus).toBe(enabled ? 'unavailable' : 'guest'));
+  expect(request).toHaveBeenCalledTimes(enabled ? 1 : 0);
+  if (enabled) expect(request).toHaveBeenCalledWith('/api/auth/session', expect.any(Object));
 });
 
 it('does not construct even an injected SDK client for unconfigured or configured verified guests', async () => {

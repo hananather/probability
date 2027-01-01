@@ -59,7 +59,14 @@ it.each(['unconfigured', 'unavailable'])('keeps guest records and backup/navigat
   else fixture.fetchImpl.mockImplementation(async () => new Response(JSON.stringify({ configured: false, status: 'guest', account: null }), { headers: { 'content-type': 'application/json' } }));
   renderPage(fixture); await screen.findByText('1 / 66');
   await waitFor(() => expect(fixture.controller.getSnapshot().sessionStatus).toBe(mode === 'unavailable' ? 'unavailable' : 'guest'));
-  expect(screen.getByText('Guest progress in this browser')).toBeInTheDocument();
+  if (mode === 'unconfigured') {
+    expect(screen.getByText(/Progress stays in this browser/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Sign in with email' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Check account connection' })).toBeNull();
+  } else {
+    expect(screen.getByText('Guest progress in this browser')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check account connection' })).toBeEnabled();
+  }
   expect(screen.getByRole('button', { name: 'Export backup' })).toBeEnabled();
   expect(screen.getByRole('link', { name: 'Open chapter 1' })).toHaveAttribute('href', '/chapter1');
   if (mode === 'unavailable') expect(screen.queryByText(/Account sign-in is unavailable in this installation/)).not.toBeInTheDocument();

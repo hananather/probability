@@ -41,29 +41,25 @@ describe('site motion preference', () => {
         <section id="chapters" />
       </MotionPreferenceProvider>
     );
-    const button = screen.getByRole('button', { name: 'Reduce motion' });
+    expect(screen.queryByRole('button', { name: 'Reduce motion' })).not.toBeInTheDocument();
     const symbol = container.querySelector('[aria-hidden="true"].fixed .absolute');
     const title = screen.getByRole('heading', { name: 'Probability Lab' }).querySelector('span');
     const scroll = vi.fn();
     container.querySelector('#chapters').scrollIntoView = scroll;
 
-    expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(symbol.style.animationName).toBe('probability-symbol-float');
     expect(container.querySelector('.probability-journey-pulse')).not.toBeNull();
     expect(title).toHaveClass('animate-gradient');
-    button.focus();
-    fireEvent.click(button);
-    expect(button).toHaveFocus();
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    act(() => environment.setReduced(true));
     expect(symbol.style.animationName).toBe('none');
     expect(container.querySelector('.probability-journey-pulse')).toBeNull();
     expect(title).not.toHaveClass('animate-gradient');
     expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Start Learning' }));
     expect(scroll).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' });
-    expect(window.localStorage.getItem(MOTION_STORAGE_KEY)).toBe('true');
+    expect(window.localStorage.getItem(MOTION_STORAGE_KEY)).toBeNull();
 
-    fireEvent.click(button);
+    act(() => environment.setReduced(false));
     expect(symbol.style.animationName).toBe('probability-symbol-float');
     expect(container.querySelector('.probability-journey-pulse')).not.toBeNull();
     expect(title).toHaveClass('animate-gradient');
@@ -160,10 +156,10 @@ describe('site motion preference', () => {
     const title = screen.getByRole('heading', { name: 'Probability Lab' }).querySelector('span');
     act(() => environment.setVisible(false));
     expect(title.style.animationPlayState).toBe('paused');
-    fireEvent.click(screen.getByRole('button', { name: 'Reduce motion' }));
+    act(() => environment.setReduced(true));
     act(() => environment.setVisible(true));
     expect(title).not.toHaveClass('animate-gradient');
-    fireEvent.click(screen.getByRole('button', { name: 'Reduce motion' }));
+    act(() => environment.setReduced(false));
     expect(title).toHaveClass('animate-gradient');
     expect(title.style.animationPlayState).toBe('running');
   });
@@ -192,14 +188,10 @@ describe('site motion preference', () => {
     expect(markup).toContain('data-testid="effective-motion">true');
   });
 
-  it('makes the control available in the non-homepage header', async () => {
+  it('keeps the lesson header free of motion controls and respects a saved preference', async () => {
+    window.localStorage.setItem(MOTION_STORAGE_KEY, 'true');
     await act(async () => { render(<MotionPreferenceProvider><Header /></MotionPreferenceProvider>); });
-    const button = screen.getByRole('button', { name: 'Reduce motion' });
-    expect(button).toHaveAttribute('type', 'button');
-    expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).toHaveClass('focus-visible:ring-2');
-    fireEvent.click(button);
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Reduce motion' })).not.toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'true');
     expect(screen.getByRole('link', { name: 'Resources' })).toHaveAttribute('href', '/resources');
   });

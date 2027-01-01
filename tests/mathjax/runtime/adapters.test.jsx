@@ -49,6 +49,31 @@ describe('shared provider and compatibility adapters', () => {
     expect(document.head.querySelector('[data-probability-mathjax]')).toBeNull();
   });
 
+  it('defers the download until the first formula mounts after navigation', async () => {
+    delete window.MathJax;
+    const { rerender } = render(<MathJaxProvider><p>About the course</p></MathJaxProvider>);
+    await act(async () => { await tick(); });
+    expect(shared.runtime.getSnapshot().status).toBe('idle');
+    expect(document.head.querySelector('[data-probability-mathjax]')).toBeNull();
+
+    rerender(<MathJaxProvider><Formula /></MathJaxProvider>);
+    await act(async () => { await tick(); });
+    const scripts = document.head.querySelectorAll('[data-probability-mathjax]');
+    expect(scripts).toHaveLength(1);
+    expect(screen.getByTestId('formula')).toHaveTextContent('\\(x\\)');
+    window.MathJax = renderer();
+    await act(async () => { scripts[0].dispatchEvent(new Event('load')); await tick(); });
+    expect(window.MathJax.typesetPromise).toHaveBeenCalledOnce();
+    expect(window.MathJax.typesetPromise).toHaveBeenCalledWith([screen.getByTestId('formula')]);
+  });
+
+  it('starts the renderer for a caller waiting on readiness before mounting a formula', async () => {
+    render(<MathJaxProvider><Readiness /></MathJaxProvider>);
+    await act(async () => { await tick(); });
+    expect(screen.getByTestId('readiness')).toHaveTextContent('true');
+    expect(window.MathJax.typesetPromise).not.toHaveBeenCalled();
+  });
+
   it('deduplicates StrictMode startup and cancelled initial effect passes', async () => {
     const startup = deferred();
     window.MathJax = renderer(startup.promise);

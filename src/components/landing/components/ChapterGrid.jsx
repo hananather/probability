@@ -1,59 +1,63 @@
 'use client';
 
 import React, { useRef, forwardRef, useEffect, useState, useCallback } from 'react';
+import { CURRICULUM } from '@/lib/curriculum/manifest';
 import ChapterCard from './ChapterCard';
 import * as Visualizations from '../visualizations';
 
-const chapters = [
+const cardDetails = [
   {
     title: "Introduction to Probabilities",
     description: "Master fundamental concepts including sample spaces, events, and probability rules through interactive Venn diagrams and simulations.",
-    duration: "12 sections",
     visualization: Visualizations.Ch1Venn
   },
   {
     title: "Discrete Random Variables",
     description: "Explore probability mass functions, expected values, and variance. Work with binomial, geometric, and Poisson distributions.",
-    duration: "15 sections",
     visualization: Visualizations.Ch2Binomial
   },
   {
     title: "Continuous Random Variables",
     description: "Understand probability density functions, cumulative distributions, and work with normal, exponential, and gamma distributions.",
-    duration: "18 sections",
     visualization: Visualizations.Ch3Normal
   },
   {
     title: "Descriptive Statistics & Sampling",
     description: "Learn data summarization techniques and observe how sample statistics behave through interactive sampling experiments.",
-    duration: "14 sections",
     visualization: Visualizations.Ch4Sampling
   },
   {
     title: "Estimation",
     description: "Master point estimation, construct confidence intervals, and understand the principles of maximum likelihood estimation.",
-    duration: "16 sections",
     visualization: Visualizations.Ch5Confidence
   },
   {
     title: "Hypothesis Testing",
     description: "Build intuition for statistical tests, p-values, significance levels, and power through interactive simulations.",
-    duration: "20 sections",
     visualization: Visualizations.Ch6Hypothesis
   },
   {
     title: "Linear Regression & Correlation",
     description: "Analyze relationships between variables, fit models, and understand residuals through dynamic visualizations.",
-    duration: "17 sections",
     visualization: Visualizations.Ch7Regression
   },
   {
     title: "Advanced Topics",
     description: "Explore multivariate distributions, Bayesian inference, and modern statistical methods.",
-    duration: "10 sections",
     visualization: Visualizations.Ch8Network
   }
 ];
+
+const chapters = CURRICULUM.chapters.filter(chapter => chapter.published).map(({ number, lessons }) => {
+  const published = lessons.filter(lesson => lesson.published);
+  const primary = published.filter(lesson => lesson.required).length;
+  const bonus = published.length - primary;
+  return {
+    ...cardDetails[number - 1],
+    number,
+    duration: bonus ? `${primary} sections + ${bonus} bonus` : `${primary} sections`,
+  };
+});
 
 const ChapterGrid = forwardRef(({ onSectionRef }, ref) => {
   const sectionRefs = useRef([]);
@@ -198,7 +202,7 @@ const ChapterGrid = forwardRef(({ onSectionRef }, ref) => {
         >
           {chapters.map((chapter, index) => (
             <div
-              key={index}
+              key={chapter.number}
               ref={el => {
                 sectionRefs.current[index] = el;
                 if (onSectionRef) onSectionRef(index, el);
@@ -209,11 +213,11 @@ const ChapterGrid = forwardRef(({ onSectionRef }, ref) => {
               className={`focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 focus:ring-offset-neutral-900 rounded-xl ${
                 focusedIndex === index ? 'ring-2 ring-teal-500 ring-offset-2 ring-offset-neutral-900' : ''
               }`}
-              aria-label={`Chapter ${index + 1}: ${chapter.title}`}
+              aria-label={`Chapter ${chapter.number}: ${chapter.title}`}
             >
               <ChapterCard
                 chapter={chapter}
-                index={index}
+                index={chapter.number - 1}
                 visualization={chapter.visualization}
                 isLocked={false}
               />
@@ -227,4 +231,4 @@ const ChapterGrid = forwardRef(({ onSectionRef }, ref) => {
 
 ChapterGrid.displayName = 'ChapterGrid';
 
-export default ChapterGrid;
+export default React.memo(ChapterGrid);

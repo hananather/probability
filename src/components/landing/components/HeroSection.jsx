@@ -4,7 +4,6 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowRight } from 'lucide-react';
 import { usePageVisibility, useReducedMotion } from '@/hooks/useReducedMotion';
-import { MotionPreferenceControl } from '@/components/shared/MotionPreferenceControl';
 
 const HeroSection = React.memo(() => {
   const reducedMotion = useReducedMotion();
@@ -23,7 +22,6 @@ const HeroSection = React.memo(() => {
       
       {/* Main content */}
       <div className="relative z-10 text-center max-w-4xl">
-        <MotionPreferenceControl />
         <h1 className="text-5xl md:text-6xl font-bold mb-6">
           <span
             className={`text-transparent bg-clip-text bg-gradient-to-r from-teal-400 via-blue-400 to-purple-400 ${reducedMotion ? '' : 'animate-gradient'}`}

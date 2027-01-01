@@ -29,7 +29,7 @@ import { colors, typography, createColorScheme } from '@/lib/design-system';
 import { useMathJax } from '@/hooks/useMathJax';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useLearningActivity } from '@/hooks/useLearningActivity';
-import { normalMeanCriticalValue, planNormalMeanSampleSize, planEnrollmentForExpectedLoss, solveBudgetSampleSize } from '@/lib/statistics/sampleSizePlanning';
+import { planNormalMeanSampleSize, planEnrollmentForExpectedLoss, solveBudgetSampleSize } from '@/lib/statistics/sampleSizePlanning';
 
 function useChartWidth(ref) {
   const [width, setWidth] = useState(0);
@@ -144,7 +144,7 @@ const LearningPathNavigation = React.memo(function LearningPathNavigation({ mode
       <VisualizationSection className="bg-gradient-to-br from-gray-900/50 to-gray-800/50 backdrop-blur-sm rounded-xl p-6 border border-gray-700/50">
         <h2 className="text-2xl font-bold text-white mb-4">Learning Path</h2>
         
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div role="group" aria-label="Learning path" className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
           {Object.entries(LEARNING_MODES).map(([key, value]) => {
             const isActive = mode === value;
             const color = MODE_COLORS[value];
@@ -152,8 +152,10 @@ const LearningPathNavigation = React.memo(function LearningPathNavigation({ mode
             return (
               <button
                 key={key}
+                type="button"
+                aria-pressed={isActive}
                 onClick={() => onModeChange(value)}
-                className={`relative p-4 rounded-lg border-2 transition-all ${
+                className={`relative p-4 rounded-lg border-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 ${
                   isActive 
                     ? `bg-gradient-to-br from-${color}/20 to-${color}/10 border-${color}` 
                     : 'bg-gray-800/50 border-gray-600 hover:border-gray-500'
@@ -1555,9 +1557,6 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComple
     { id: 4, sigma: 15, E: 1, confidence: 95, n: 865, description: "High precision" }
   ];
   
-  const getZ = normalMeanCriticalValue;
-  const calculateN = useCallback((sigma, E, confidence) =>
-    planNormalMeanSampleSize({ sigma, E, confidence }).n, []);
   const plan = useMemo(() => planNormalMeanSampleSize(inputs), [inputs]);
   const { n } = plan;
   const calculationError = plan.message;
@@ -1593,10 +1592,12 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComple
         <h3 className="text-xl font-bold text-white">
           Sample Size Calculator
         </h3>
-        <div className="flex gap-2">
+        <div role="group" aria-label="Calculator view" className="flex flex-wrap gap-2">
           <button
+            type="button"
+            aria-pressed={mode === 'calculate'}
             onClick={() => setMode('calculate')}
-            className={`px-4 py-2 rounded transition-all ${
+            className={`min-h-11 px-4 py-2 rounded transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 ${
               mode === 'calculate' 
                 ? 'bg-purple-600 text-white' 
                 : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
@@ -1605,8 +1606,10 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComple
             Calculate
           </button>
           <button
+            type="button"
+            aria-pressed={mode === 'explore'}
             onClick={() => setMode('explore')}
-            className={`px-4 py-2 rounded transition-all ${
+            className={`min-h-11 px-4 py-2 rounded transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 ${
               mode === 'explore' 
                 ? 'bg-emerald-600 text-white' 
                 : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
@@ -1822,20 +1825,42 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComple
           )}
         </div>
       ) : (
-        <ExplorationMode 
-          inputs={inputs} 
-          setInputs={setInputs} 
-          calculateN={calculateN}
-          getZ={getZ}
-        />
+        <ExplorationMode inputs={inputs} plan={plan} />
       )}
     </VisualizationSection>
   );
 });
 
 // Exploration Mode Component
-const ExplorationMode = React.memo(function ExplorationMode({ inputs, setInputs, calculateN, getZ }) {
-  const [parameter, setParameter] = useState('E'); // E, sigma, confidence
+const explorationParameters = {
+  E: {
+    label: 'Margin of Error (E)',
+    values: d3.range(5, 51).map(tenths => tenths / 10),
+    description: 'With σ and confidence fixed, a wider margin of error allows the same or fewer observations.',
+  },
+  sigma: {
+    label: 'Standard Deviation (σ)',
+    values: d3.range(5, 30.5, 0.5),
+    description: 'With margin of error and confidence fixed, higher variability requires the same or more observations.',
+  },
+  confidence: {
+    label: 'Confidence Level (%)',
+    values: [90, 92, 94, 95, 96, 97, 98, 99],
+    description: 'With σ and margin of error fixed, higher confidence requires the same or more observations.',
+  },
+};
+
+const ExplorationMode = React.memo(function ExplorationMode({ inputs, plan }) {
+  const [parameter, setParameter] = useState('E');
+  const descriptionId = useId();
+  const { label: xLabel, values, description } = explorationParameters[parameter];
+  const currentX = inputs[parameter];
+  const currentY = plan.n;
+  const data = useMemo(() => {
+    if (plan.message) return [];
+    return values.map(x => ({ x, y: planNormalMeanSampleSize({ ...inputs, [parameter]: x }).n }));
+  }, [inputs, parameter, plan.message, values]);
+  const chartAvailable = data.length > 0 && data.every(point => Number.isFinite(point.y));
   const svgRef = useRef(null);
   const chartWidth = useChartWidth(svgRef);
   
@@ -1852,64 +1877,23 @@ const ExplorationMode = React.memo(function ExplorationMode({ inputs, setInputs,
     
     svg.selectAll("*").remove();
 
-    const showInvalidInputs = () => {
+    if (!chartAvailable) {
       const label = svg.append('text').attr('x', width / 2).attr('y', height / 2)
         .attr('text-anchor', 'middle').attr('fill', '#f3f4f6').attr('font-size', 12);
-      label.append('tspan').attr('x', width / 2).text('Enter positive ');
-      label.append('tspan').attr('x', width / 2).attr('dy', 18).text('finite inputs');
-      label.append('tspan').attr('x', width / 2).attr('dy', 18).text(' to draw this chart.');
-    };
-    if (![inputs.sigma, inputs.E, inputs.confidence].every(value => Number.isFinite(value) && value > 0) || inputs.confidence >= 100) {
-      showInvalidInputs();
+      if (currentY === null) {
+        label.append('tspan').attr('x', width / 2).text('Enter positive ');
+        label.append('tspan').attr('x', width / 2).attr('dy', 18).text('finite inputs');
+        label.append('tspan').attr('x', width / 2).attr('dy', 18).text(' to draw this chart.');
+      } else label.text('Chart unavailable');
       return () => svg.selectAll('*').remove();
     }
-    
-    // Generate data based on parameter
-    let data = [];
-    let xScale, yScale, xLabel;
-    
-    if (parameter === 'E') {
-      data = d3.range(0.5, 5.1, 0.1).map(E => ({
-        x: E,
-        y: calculateN(inputs.sigma, E, inputs.confidence)
-      }));
-      xScale = d3.scaleLinear()
-        .domain([0.5, 5])
-        .range([margin.left, width - margin.right]);
-      xLabel = "Margin of Error (E)";
-    } else if (parameter === 'sigma') {
-      data = d3.range(5, 30.5, 0.5).map(sigma => ({
-        x: sigma,
-        y: calculateN(sigma, inputs.E, inputs.confidence)
-      }));
-      xScale = d3.scaleLinear()
-        .domain([5, 30])
-        .range([margin.left, width - margin.right]);
-      xLabel = "Standard Deviation (σ)";
-    } else {
-      data = [90, 92, 94, 95, 96, 97, 98, 99].map(conf => ({
-        x: conf,
-        y: calculateN(inputs.sigma, inputs.E, conf)
-      }));
-      xScale = d3.scaleLinear()
-        .domain([90, 99])
-        .range([margin.left, width - margin.right]);
-      xLabel = "Confidence Level (%)";
-    }
-    
-    const currentX = parameter === 'E' ? inputs.E :
-                    parameter === 'sigma' ? inputs.sigma :
-                    inputs.confidence;
-    const currentY = calculateN(inputs.sigma, inputs.E, inputs.confidence);
-    if (!Number.isFinite(currentY) || !data.every(point => Number.isFinite(point.y))) {
-      showInvalidInputs();
-      return () => svg.selectAll('*').remove();
-    }
-    const [minimumX, maximumX] = xScale.domain();
-    xScale.domain([Math.min(minimumX, currentX), Math.max(maximumX, currentX)]);
+
+    const xScale = d3.scaleLinear()
+      .domain([Math.min(values[0], currentX), Math.max(values.at(-1), currentX)])
+      .range([margin.left, width - margin.right]);
     const maximumY = Math.max(d3.max(data, d => d.y), currentY);
     const paddedMaximumY = maximumY * 1.1;
-    yScale = d3.scaleLinear()
+    const yScale = d3.scaleLinear()
       .domain([0, Number.isFinite(paddedMaximumY) ? paddedMaximumY : maximumY])
       .range([height - margin.bottom, margin.top]);
     
@@ -1961,16 +1945,18 @@ const ExplorationMode = React.memo(function ExplorationMode({ inputs, setInputs,
       .attr("stroke-width", 2);
     
     return () => { svg.selectAll('*').interrupt(); svg.selectAll('*').remove(); };
-  }, [parameter, inputs, calculateN, chartWidth]);
+  }, [chartAvailable, chartWidth, currentX, currentY, data, values, xLabel]);
   
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap gap-2 justify-center mb-4">
-        {['E', 'sigma', 'confidence'].map(param => (
+      <div role="group" aria-label="Parameter to vary" className="flex flex-wrap gap-2 justify-center mb-4">
+        {Object.keys(explorationParameters).map(param => (
           <button
             key={param}
+            type="button"
+            aria-pressed={parameter === param}
             onClick={() => setParameter(param)}
-            className={`px-4 py-2 rounded transition-all ${
+            className={`min-h-11 px-4 py-2 rounded transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300 ${
               parameter === param
                 ? 'bg-purple-600 text-white'
                 : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
@@ -1981,11 +1967,22 @@ const ExplorationMode = React.memo(function ExplorationMode({ inputs, setInputs,
         ))}
       </div>
       
+      <div id={descriptionId} className="space-y-1 text-center text-sm text-neutral-200 [overflow-wrap:anywhere]">
+        {plan.message ? <p className="text-amber-300">{plan.message} Return to Calculate to edit the inputs.</p> : (
+          <>
+            <p className="text-lg font-semibold text-emerald-300">Required sample size n = {currentY}</p>
+            <p>{chartAvailable ? description : 'Some chart values are too large to represent. Try less extreme inputs.'}</p>
+          </>
+        )}
+      </div>
       <GraphContainer height="300px" className="min-w-0 !p-0 sm:!p-4">
-        <svg ref={svgRef} width="100%" height="100%" role="img" aria-label="Sample size calculator exploration chart" />
+        <svg
+          ref={svgRef} width="100%" height="100%" role="img" aria-label="Sample size calculator exploration chart"
+          aria-describedby={`${descriptionId} ${descriptionId}-inputs`}
+          aria-details={chartAvailable ? `${descriptionId}-values` : undefined}
+        />
       </GraphContainer>
-      
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+      <div id={`${descriptionId}-inputs`} className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center [overflow-wrap:anywhere]">
         <div className="bg-neutral-800 rounded p-3">
           <p className="text-xs text-neutral-400">Current σ</p>
           <p className="font-mono text-lg">{inputs.sigma}</p>
@@ -1995,10 +1992,28 @@ const ExplorationMode = React.memo(function ExplorationMode({ inputs, setInputs,
           <p className="font-mono text-lg">{inputs.E}</p>
         </div>
         <div className="bg-neutral-800 rounded p-3">
-          <p className="text-xs text-neutral-400">Current CI</p>
+          <p className="text-xs text-neutral-400">Confidence level</p>
           <p className="font-mono text-lg">{inputs.confidence}%</p>
         </div>
       </div>
+      {chartAvailable && (
+        <details id={`${descriptionId}-values`} className="text-sm text-neutral-200">
+          <summary className="cursor-pointer py-3 font-medium text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-300">View chart values</summary>
+          <table className="w-full table-fixed text-center tabular-nums [overflow-wrap:anywhere]">
+            <caption className="pb-2">Required observations, rounded up</caption>
+            <thead>
+              <tr><th scope="col">{xLabel}</th><th scope="col">Sample size (n)</th></tr>
+            </thead>
+            <tbody>
+              {data.map(({ x, y }) => (
+                <tr key={x} className="border-t border-neutral-700">
+                  <th scope="row" className="py-1 font-normal">{x}</th><td>{y}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
     </div>
   );
 });

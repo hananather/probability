@@ -3,12 +3,12 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, FileText, UserRound } from 'lucide-react';
+import { BarChart3, FileText, ListChecks, UserRound } from 'lucide-react';
 
+import { getAuthConfig } from '@/lib/auth/config';
 import { useProgress } from '@/hooks/useProgress';
 import { Button } from '../ui/button';
 import { SidebarTrigger } from '../ui/sidebar';
-import { MotionPreferenceControl } from '../shared/MotionPreferenceControl';
 
 export function Header() {
   const { overallStats, loading, account, signingOut } = useProgress();
@@ -50,14 +50,21 @@ export function Header() {
               </Link>
             )}
 
-            <MotionPreferenceControl compact />
-
-            <Button asChild variant="neutral" size="sm" className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3">
-              <Link href={account || signingOut ? '/progress' : '/auth/sign-in'} aria-label={account || signingOut ? 'View account and progress' : 'Sign in with email'}>
-                <UserRound className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">{account || signingOut ? 'Account' : 'Sign in'}</span>
-              </Link>
-            </Button>
+            {getAuthConfig().available ? (
+              <Button asChild variant="neutral" size="sm" className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3">
+                <Link href={account || signingOut ? '/progress' : '/auth/sign-in'} aria-label={account || signingOut ? 'View account and progress' : 'Sign in with email'}>
+                  <UserRound className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">{account || signingOut ? 'Account' : 'Sign in'}</span>
+                </Link>
+              </Button>
+            ) : (
+              <Button asChild variant="neutral" size="sm" className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3 lg:hidden">
+                <Link href="/progress" aria-label="Progress">
+                  <ListChecks className="h-4 w-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Progress</span>
+                </Link>
+              </Button>
+            )}
 
             <Button asChild variant="neutral" size="sm" className="h-10 w-10 px-0 sm:h-8 sm:w-auto sm:px-3">
               <Link href="/resources" aria-label="Resources">

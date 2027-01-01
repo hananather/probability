@@ -22,11 +22,10 @@ const FAQSection = dynamic(() => import('./sections/FAQSection'), {
 const TestimonialsSection = dynamic(() => import('./sections/TestimonialsSection'), {
   ssr: false
 });
+const SHOW_TESTIMONIALS = false;
 
 export default function LandingAcademic() {
-  // Toggle to show/hide testimonials section - set to true to show student success stories
-  const SHOW_TESTIMONIALS = false;
-  
+  const [isDesktop, setIsDesktop] = useState(false);
   const [currentSection, setCurrentSection] = useState(-1);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showNavigation, setShowNavigation] = useState(true);
@@ -37,7 +36,21 @@ export default function LandingAcademic() {
   const scheduleUpdateRef = useRef(() => {});
 
   useEffect(() => {
-    if (!pageVisible) return;
+    // Match the shortcut rail's Tailwind lg:block breakpoint.
+    const desktop = window.matchMedia?.('(min-width: 64rem)');
+    const syncWidth = () => setIsDesktop(desktop?.matches ?? true);
+    syncWidth();
+    if (!desktop) return;
+    if (desktop.addEventListener) {
+      desktop.addEventListener('change', syncWidth);
+      return () => desktop.removeEventListener('change', syncWidth);
+    }
+    desktop.addListener(syncWidth);
+    return () => desktop.removeListener(syncWidth);
+  }, []);
+
+  useEffect(() => {
+    if (!pageVisible || !isDesktop) return;
 
     let frameId = null;
     const updateScroll = () => {
@@ -75,6 +88,7 @@ export default function LandingAcademic() {
     };
 
     const scheduleUpdate = () => {
+      if (scheduleUpdateRef.current !== scheduleUpdate) return;
       if (frameId === null) frameId = window.requestAnimationFrame(updateScroll);
     };
     scheduleUpdateRef.current = scheduleUpdate;
@@ -91,7 +105,7 @@ export default function LandingAcademic() {
       observer?.disconnect();
       if (frameId !== null) window.cancelAnimationFrame(frameId);
     };
-  }, [pageVisible]);
+  }, [pageVisible, isDesktop]);
 
   const handleSectionRef = useCallback((index, element) => {
     sectionRefs.current[index] = element;

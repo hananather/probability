@@ -8,14 +8,14 @@ export function useMathJax() {
   const provided = useContext(MathJaxContext);
   const runtime = getMathJaxRuntime();
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getServerSnapshot);
+  // A readiness consumer may wait to mount its formula. Other formulas start the renderer through the queue.
+  useEffect(() => { runtime.ensureReady().catch(() => {}); }, [runtime]);
   return provided || { ...state, ready: state.status === 'ready', retry: runtime.retry };
 }
 
 export function MathJaxProvider({ children }) {
   const runtime = getMathJaxRuntime();
   const state = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot, runtime.getServerSnapshot);
-  useEffect(() => { runtime.ensureReady().catch(() => {}); }, [runtime]);
-
   return (
     <MathJaxContext.Provider value={{ ...state, ready: state.status === 'ready', retry: runtime.retry }}>
       {state.error && (

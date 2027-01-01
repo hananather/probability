@@ -23,6 +23,7 @@ function loadBrowserAuthFactory() {
 
 /** Only the verified session endpoint can activate an account namespace. */
 export function createActiveProgressController({
+  accountsEnabled = true,
   fetchImpl = (...args) => fetch(...args),
   getGuestStore = () => getLocalProgressStore(),
   createAccountStore = accountId => createAccountProgressStore({ accountId }),
@@ -186,7 +187,7 @@ export function createActiveProgressController({
     } catch { authLoad = undefined; }
   }
   async function reconcile() {
-    if (!started || localSignOut) return false;
+    if (!accountsEnabled || !started || localSignOut) return false;
     if (knownExpiredAuthority()) detach('reconnect', needsConnection);
     const check = ++checkSequence;
     sessionAbort?.abort(); sessionAbort = new AbortController();
@@ -254,7 +255,9 @@ export function createActiveProgressController({
     async start() {
       if (started) return;
       started = true; localSignOut = false; generation++; lifecycle++;
-      guest = getGuestStore(); subscribeStore(guest, { account: null, sessionStatus: 'checking', sessionError: null });
+      guest = getGuestStore();
+      subscribeStore(guest, { account: null, sessionStatus: accountsEnabled ? 'checking' : 'guest', sessionError: null });
+      if (!accountsEnabled) return;
       try { stopAuthHints = listenAuthHints(authChanged); } catch { stopAuthHints = undefined; }
       eventTarget?.addEventListener('focus', onFocus); eventTarget?.addEventListener('online', onFocus);
       await reconcile();

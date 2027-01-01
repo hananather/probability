@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ActiveProgressContext } from '@/contexts/ActiveProgressContext';
+import { getAuthConfig } from '@/lib/auth/config';
 import { createActiveProgressController } from '@/lib/progress/active';
 
 export function ActiveProgressProvider({ children, controller: suppliedController }) {
-  const [controller] = useState(() => suppliedController || createActiveProgressController());
+  const [controller] = useState(() => suppliedController || createActiveProgressController({ accountsEnabled: getAuthConfig().available }));
   const binding = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getServerSnapshot);
   useEffect(() => {
     void controller.start();

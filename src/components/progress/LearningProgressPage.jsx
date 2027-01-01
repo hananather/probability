@@ -32,6 +32,7 @@ function LearningProgressBody({ progress, active }) {
   const course = selectCourseProgress(learningData);
   const accountRecovery = isAccountBackupDestination(learningData.ownerScope);
   const destinationPending = isProgressDestinationPending(active);
+  const guestOnly = active?.sessionStatus === 'guest' && !active.configured && !active.signingOut && !active.sessionError;
 
   const exportBackup = async () => {
     setBusy(true);
@@ -73,7 +74,7 @@ function LearningProgressBody({ progress, active }) {
         </p>
       </div>
 
-      {active && <AccountProgressPanel active={active} />}
+      {active && !guestOnly && <AccountProgressPanel active={active} />}
 
       <section aria-labelledby="progress-save-heading" className="rounded-xl border border-neutral-700 bg-neutral-800/40 p-4 sm:p-6">
         <h2 id="progress-save-heading" className="mb-2 text-lg font-semibold text-white">Keep your progress</h2>
@@ -81,7 +82,9 @@ function LearningProgressBody({ progress, active }) {
           {destinationPending ? 'Waiting for the progress destination…' : saveMessages[persistenceStatus] || saveMessages.loading}
         </p>
         <p className="mt-2 text-sm leading-relaxed text-neutral-300">
-          {destinationPending ? 'Backup controls will be available after the account connection check. Public lessons remain available.' : <>Export a backup to keep a copy of this progress, including any unsynchronized account records. Clearing browser data can remove locally saved progress. {accountRecovery ? 'Account recovery imports require the same account and device. They recover original pending updates and archive other file content for export; they preserve current account history and reading positions. Archived blocked records do not become current attainment.' : 'A guest backup can be explicitly imported into another guest browser profile.'}</>}
+          {destinationPending ? 'Backup controls will be available after the account connection check. Public lessons remain available.'
+            : guestOnly ? 'Progress stays in this browser. To switch devices, export a backup here and import it on your other device. Make a backup before clearing browser data.'
+            : <>Export a backup to keep a copy of this progress, including any unsynchronized account records. Clearing browser data can remove locally saved progress. {accountRecovery ? 'Account recovery imports require the same account and device. They recover original pending updates and archive other file content for export; they preserve current account history and reading positions. Archived blocked records do not become current attainment.' : 'A guest backup can be explicitly imported into another guest browser profile.'}</>}
         </p>
         {!destinationPending && persistenceStatus === 'session-only' && (
           <p className="mt-2 text-sm text-amber-200">Export a backup before closing this page, then try saving again.</p>
