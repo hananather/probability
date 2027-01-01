@@ -32,7 +32,11 @@ npm run check
 npm run check:production
 ```
 
-`check` runs the assertion suite, ESLint and the production build. `check:production` starts that build on port 3100, checks the generated page routes and stops its server. Route checks verify HTTP reachability. Exercise the changed lesson's controls in a browser at desktop and narrow widths, including keyboard use and reduced motion.
+`check` runs the assertion suite, ESLint and the production build. `check:production` starts that build on port 3100, checks generated page routes, measures initial page sizes and stops its server. Route checks verify HTTP reachability.
+
+The [page size report](scripts/page-weight.mjs) compares seven routes against the production build at `0d36d3f`. It counts gzip bytes for the initial HTML and each distinct modern Next.js script referenced by that HTML. It warns when JavaScript grows by more than 10% or HTML by more than 25%. These warnings prompt review and do not fail the build. The report excludes later requests, styles and fonts. Measure interaction delay separately in a browser.
+
+Exercise the changed lesson's controls in a browser at desktop and narrow widths, including keyboard use and reduced motion.
 
 The real-provider integration fixture is explicitly skipped when it is not configured. See [account validation](docs/accounts.md#validate-account-behavior) for its separate database and ownership checks. Test and build results apply to the checked revision.
 

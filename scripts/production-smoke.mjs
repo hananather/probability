@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { reportPageWeights } from './page-weight.mjs';
 
 const origin = 'http://127.0.0.1:3100';
 const server = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '--hostname', '127.0.0.1', '--port', '3100'], { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -26,6 +27,7 @@ try {
     check.on('exit', resolve);
   });
   if (code !== 0) throw new Error(`Route check failed with exit code ${code}.`);
+  await reportPageWeights(origin);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
