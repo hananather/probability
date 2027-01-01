@@ -1,103 +1,110 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useId, useRef, useMemo } from "react";
 import * as d3 from "@/utils/d3-utils";
 import jStat from "jstat";
-import { 
-  VisualizationContainer, 
-  GraphContainer, 
+import {
+  VisualizationContainer,
+  GraphContainer,
   VisualizationSection,
   ControlGroup,
   StatsDisplay
 } from "@/components/ui/VisualizationContainer";
-import { createColorScheme, cn, typography, colors, formatNumber } from "@/lib/design-system";
+import { createColorScheme } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
 import { RangeSlider } from "@/components/ui/RangeSlider";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { Info, Lightbulb } from "lucide-react";
-import { useAnimationCleanup } from "@/hooks/useAnimationCleanup";
+import { Info } from "lucide-react";
 import SharedNavigation from "../shared/SharedNavigation";
 
 const colorScheme = createColorScheme('sampling');
 
+function drawSample(size) {
+  return Array.from({ length: size }, () => jStat.normal.sample(0, 1));
+}
 
-// Visual quality indicator for bin count
-const BinQualityIndicator = ({ binCount, optimalBins }) => {
-  const difference = Math.abs(binCount - optimalBins);
-  const quality = difference === 0 ? 'perfect' : 
-                  difference <= 2 ? 'good' : 
-                  difference <= 5 ? 'okay' : 'poor';
-  
-  const colors = {
-    perfect: 'text-green-400 bg-green-900/30',
-    good: 'text-blue-400 bg-blue-900/30',
-    okay: 'text-yellow-400 bg-yellow-900/30',
-    poor: 'text-red-400 bg-red-900/30'
-  };
-  
-  const messages = {
-    perfect: 'Perfect! Optimal bin count!',
-    good: 'Good! Very close to optimal.',
-    okay: 'Okay, but could be better.',
-    poor: binCount < optimalBins ? 'Too few bins - losing detail!' : 'Too many bins - creating noise!'
-  };
-  
+function histogram(data, count) {
+  if (!data.length) return [];
+  const [min, max] = d3.extent(data);
+  const [lo, hi] = min === max ? [min - 0.5, max + 0.5] : [min, max];
+  // Only internal boundaries. D3 includes the right endpoint of the final bin.
+  const edges = d3.range(1, count).map(i => lo + (hi - lo) * i / count);
+  return d3.histogram().domain([lo, hi]).thresholds(edges)(data);
+}
+
+function interval(bin, index, bins) {
+  return `[${bin.x0.toFixed(3)}, ${bin.x1.toFixed(3)}${index === bins.length - 1 ? ']' : ')'}`;
+}
+
+function BinCounts({ bins, label }) {
   return (
-    <div className={cn("px-3 py-2 rounded-lg text-sm font-medium transition-all duration-300", colors[quality])}>
-      {messages[quality]}
-    </div>
+    <table className="w-full text-sm text-neutral-300 tabular-nums">
+      <caption className="py-2 text-left font-medium text-white">{label} ({bins.length} bins)</caption>
+      <thead><tr><th scope="col" className="text-left">Interval</th><th scope="col" className="text-right">Count</th></tr></thead>
+      <tbody>
+        {bins.map((bin, i) => (
+          <tr key={i}>
+            <th scope="row" className="text-left font-normal">{interval(bin, i, bins)}</th>
+            <td className="text-right">{bin.length}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
-};
+}
 
 const HistogramInteractiveJourney = () => {
-  // State management
   const [stage, setStage] = useState(0);
-  const [sampleSize, setSampleSize] = useState(100);
-  const [manualBins, setManualBins] = useState(10);
-  const [showOptimal, setShowOptimal] = useState(false);
-  const [data, setData] = useState([]);
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
-  
-  const svgRef = useRef(null);
-  const animationRef = useRef(null);
-  
-  useAnimationCleanup(animationRef);
-  
-  // Calculate optimal bins using square root rule
-  const optimalBins = Math.ceil(Math.sqrt(sampleSize));
-  
-  // Generate data based on sample size
-  const generateData = useCallback(() => {
-    const newData = [];
-    for (let i = 0; i < sampleSize; i++) {
-      newData.push(jStat.normal.sample(0, 1));
+  const stageHeading = useRef(null);
+  const previousStage = useRef(stage);
+
+  useEffect(() => {
+    if (stage === previousStage.current) return;
+    previousStage.current = stage;
+    const heading = stageHeading.current;
+    heading.focus({ preventScroll: true });
+    const { top, bottom } = heading.getBoundingClientRect();
+    if (top < 72 || bottom > window.innerHeight) {
+      heading.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     }
-    setData(newData);
-  }, [sampleSize]);
-  
-  // Initialize data on mount and when sample size changes
+  }, [stage]);
+
+  const [manualBins, setManualBins] = useState(10);
+  const [showReference, setShowReference] = useState(false);
+  const [data, setData] = useState([]);
+  const [width, setWidth] = useState(640);
+  const svgRef = useRef(null);
+  const gradientId = useId();
+
   useEffect(() => {
-    generateData();
-  }, [generateData]);
-  
-  
-  // Main visualization
+    setData(drawSample(100));
+    const svg = svgRef.current;
+    if (!svg || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width) setWidth(Math.max(240, Math.round(entry.contentRect.width)));
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, []);
+
+  const sampleSize = data.length || 100;
+  const referenceCount = Math.ceil(Math.sqrt(sampleSize));
+  const comparing = showReference && stage >= 2;
+  const bins = useMemo(() => histogram(data, manualBins), [data, manualBins]);
+  const reference = useMemo(() => comparing ? histogram(data, referenceCount) : [], [comparing, data, referenceCount]);
+
   useEffect(() => {
-    if (!svgRef.current || data.length === 0) return;
-    
+    if (!svgRef.current || !bins.length) return;
     const svg = d3.select(svgRef.current);
-    const rect = svgRef.current.getBoundingClientRect();
-    const width = rect.width || 800;
-    const height = rect.height || 400;
-    const margin = { top: 40, right: 40, bottom: 80, left: 60 };
+    const height = 360;
+    const margin = { top: 20, right: 18, bottom: 70, left: 56 };
     const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
-    
-    
+    svg.attr("viewBox", `0 0 ${width} ${height}`);
+
     // Clear previous content
     svg.selectAll("*").remove();
-    
+
     // Add background for visibility
     svg.append("rect")
       .attr("width", width)
@@ -105,112 +112,69 @@ const HistogramInteractiveJourney = () => {
       .attr("fill", "transparent")
       .attr("stroke", "#374151")
       .attr("stroke-width", 1);
-    
+
     // Create container
     const g = svg.append("g")
       .attr("transform", `translate(${margin.left},${margin.top})`);
-    
-    // Create scales
-    const xExtent = d3.extent(data);
+
     const xScale = d3.scaleLinear()
-      .domain([xExtent[0] - 0.5, xExtent[1] + 0.5])
+      .domain([bins[0].x0, bins[bins.length - 1].x1])
       .range([0, innerWidth]);
-    
-    // Create histogram
-    const histogram = d3.histogram()
-      .domain(xScale.domain())
-      .thresholds(xScale.ticks(manualBins));
-    
-    const bins = histogram(data);
-    
+
+    // Different bin widths require density so area represents the same fraction of the sample.
+    const density = bin => bin.length / (sampleSize * (bin.x1 - bin.x0));
     const yScale = d3.scaleLinear()
-      .domain([0, d3.max(bins, d => d.length)])
+      .domain([0, d3.max([...bins, ...reference], density) * 1.05])
+      .nice(5)
       .range([innerHeight, 0]);
-    
+
     // Add gradient for bars
     const gradient = svg.append("defs")
       .append("linearGradient")
-      .attr("id", "bar-gradient")
+      .attr("id", gradientId)
       .attr("gradientUnits", "userSpaceOnUse")
       .attr("x1", 0).attr("y1", innerHeight)
       .attr("x2", 0).attr("y2", 0);
-    
+
     gradient.append("stop")
       .attr("offset", "0%")
       .attr("stop-color", colorScheme.chart.primary)
       .attr("stop-opacity", 0.6);
-    
+
     gradient.append("stop")
       .attr("offset", "100%")
       .attr("stop-color", colorScheme.chart.secondary)
       .attr("stop-opacity", 0.9);
-    
-    // Draw histogram bars
-    const bars = g.selectAll(".bar")
-      .data(bins)
+
+    const drawBars = (values, className) => g.selectAll(`.${className}`)
+      .data(values)
       .enter().append("rect")
-      .attr("class", "bar")
+      .attr("class", className)
       .attr("x", d => xScale(d.x0))
-      .attr("y", innerHeight)
-      .attr("width", d => Math.max(0, xScale(d.x1) - xScale(d.x0) - 1))
-      .attr("height", 0)
-      .attr("fill", "url(#bar-gradient)")
-      .attr("rx", 2);
-    
-    // Animate bars
-    bars.transition()
-      .duration(800)
-      .ease(d3.easeCubicOut)
-      .attr("y", d => yScale(d.length))
-      .attr("height", d => innerHeight - yScale(d.length));
-    
-    // Add hover effects
-    bars.on("mouseover", function(event, d) {
-        d3.select(this)
-          .transition()
-          .duration(200)
-          .attr("opacity", 1)
-          .attr("filter", "brightness(1.2)");
-        
-        // Tooltip
-        const tooltip = g.append("g")
-          .attr("id", "tooltip");
-        
-        const x = xScale(d.x0) + (xScale(d.x1) - xScale(d.x0)) / 2;
-        const y = yScale(d.length) - 10;
-        
-        const rect = tooltip.append("rect")
-          .attr("x", x - 30)
-          .attr("y", y - 25)
-          .attr("width", 60)
-          .attr("height", 20)
-          .attr("fill", colors.background.tertiary)
-          .attr("stroke", colors.border.subtle)
-          .attr("rx", 4);
-        
-        tooltip.append("text")
-          .attr("x", x)
-          .attr("y", y - 10)
-          .attr("text-anchor", "middle")
-          .attr("font-size", "12px")
-          .attr("fill", "#ffffff")
-          .text(`Count: ${d.length}`);
-      })
-      .on("mouseout", function() {
-        d3.select(this)
-          .transition()
-          .duration(200)
-          .attr("opacity", 0.9)
-          .attr("filter", "none");
-        
-        g.select("#tooltip").remove();
-      });
-    
+      .attr("width", d => xScale(d.x1) - xScale(d.x0))
+      .attr("y", d => yScale(density(d)))
+      .attr("height", d => innerHeight - yScale(density(d)));
+
+    const bars = drawBars(bins, "bar")
+      .attr("fill", `url(#${gradientId})`)
+      .attr("stroke", "#171717")
+      .attr("stroke-width", 0.5);
+    bars.append("title").text((bin, i) => `${interval(bin, i, bins)} · Count: ${bin.length}`);
+
+    if (reference.length) {
+      drawBars(reference, "reference-bar")
+        .attr("fill", "none")
+        .attr("stroke", colorScheme.chart.tertiary)
+        .attr("stroke-width", 2)
+        .attr("stroke-dasharray", "5,3")
+        .attr("pointer-events", "none");
+    }
+
     // Draw axes
     const xAxis = g.append("g")
       .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale).ticks(6));
-    
+      .call(d3.axisBottom(xScale).ticks(width < 400 ? 4 : 6));
+
     xAxis.selectAll("path, line").attr("stroke", "#6b7280");
     xAxis.selectAll("text")
       .attr("fill", "#d1d5db")
@@ -218,20 +182,20 @@ const HistogramInteractiveJourney = () => {
       .attr("dx", "-.8em")
       .attr("dy", ".15em")
       .attr("transform", "rotate(-45)");
-    
+
     const yAxis = g.append("g")
       .call(d3.axisLeft(yScale).ticks(5));
-    
+
     yAxis.selectAll("path, line").attr("stroke", "#6b7280");
     yAxis.selectAll("text").attr("fill", "#d1d5db");
-    
+
     // Axis labels
     g.append("text")
       .attr("transform", `translate(${innerWidth / 2}, ${innerHeight + 65})`)
       .style("text-anchor", "middle")
       .attr("fill", "#ffffff")
       .text("Value");
-    
+
     g.append("text")
       .attr("transform", "rotate(-90)")
       .attr("y", 0 - margin.left)
@@ -239,80 +203,58 @@ const HistogramInteractiveJourney = () => {
       .attr("dy", "1em")
       .style("text-anchor", "middle")
       .attr("fill", "#ffffff")
-      .text("Frequency");
-    
-    // Show optimal bins indicator if enabled
-    if (showOptimal && stage >= 2) {
-      // Optimal bins overlay
-      const optimalHistogram = d3.histogram()
-        .domain(xScale.domain())
-        .thresholds(xScale.ticks(optimalBins));
-      
-      const optimalBinsData = optimalHistogram(data);
-      
-      g.selectAll(".optimal-bar")
-        .data(optimalBinsData)
-        .enter().append("rect")
-        .attr("class", "optimal-bar")
-        .attr("x", d => xScale(d.x0))
-        .attr("y", d => yScale(d.length))
-        .attr("width", d => Math.max(0, xScale(d.x1) - xScale(d.x0) - 1))
-        .attr("height", d => innerHeight - yScale(d.length))
-        .attr("fill", "none")
-        .attr("stroke", colorScheme.chart.accent)
-        .attr("stroke-width", 2)
-        .attr("stroke-dasharray", "5,5")
-        .attr("opacity", 0.5);
-    }
-    
-  }, [data, manualBins, showOptimal, stage, optimalBins]);
-  
+      .text("Density");
+  }, [bins, reference, sampleSize, gradientId, width]);
+
   // Stage content
   const stages = [
     {
-      title: "Stage 1: The Problem with Too Few or Too Many Bins",
-      description: "Experiment with different bin counts to see how it affects the histogram shape.",
-      task: "Try adjusting the bin count slider. What happens with very few bins? What about too many?",
-      hint: "With too few bins, you lose detail. With too many, the pattern becomes noisy!"
+      title: "Stage 1: How bins change the picture",
+      description: "Each bin groups observations in one interval. The sample stays fixed as you move the slider.",
+      task: "Compare 5 bins with 50 bins. What detail appears as the bins get narrower?",
+      hint: "Look for gaps between neighbouring bars."
     },
     {
-      title: "Stage 2: Finding the Sweet Spot",
-      description: "There's an optimal number of bins that best reveals the data's pattern.",
-      task: `For ${sampleSize} data points, try to find the best number of bins.`,
-      hint: `The optimal number is around ${optimalBins} bins. Can you see why?`
+      title: "Stage 2: Which features persist?",
+      description: `You are looking at the same ${sampleSize} observations from a standard normal distribution.`,
+      task: "Try 8, 12 and 16 bins. Which peaks and gaps appear in all three views?",
+      hint: "Check whether the centre stays in the same place when a peak splits."
     },
     {
-      title: "Stage 3: The Square Root Rule",
-      description: "Mathematicians discovered a simple rule for choosing the number of bins.",
-      task: "The square root rule says: Number of bins ≈ √(sample size)",
-      formula: true
+      title: "Stage 3: The square root rule",
+      description: "Rounding the square root of the sample size up gives a starting point for choosing bins.",
+      task: `Show the dashed outline for ${referenceCount} bins. Compare it with ${referenceCount * 2} bins on the same sample.`
     },
     {
-      title: "Stage 4: Practice Makes Perfect",
-      description: "Test the square root rule with different sample sizes.",
-      task: "Change the sample size and see how the optimal bin count changes.",
-      practice: true
+      title: "Stage 4: Change the sample size",
+      description: "Changing the sample size draws a new sample. Changing the bin count keeps those observations.",
+      task: "Set the sample size to 200. Compare 10, 15 and 25 bins. Which features would you report?"
     }
   ];
-  
+
   const currentStage = stages[stage];
-  
+
   return (
     <VisualizationContainer
-      title="4.2 Histogram Interactive Journey"
-      description="Learn how the square root rule helps create optimal histograms"
+      title="4.4.3 Choosing Histogram Bins"
+      className="min-w-0 p-3 sm:p-5"
     >
       {/* Progress bar */}
       <div className="mb-6">
-        <ProgressBar 
-          progress={(stage + 1) / stages.length * 100} 
+        <ProgressBar
+          current={stage + 1}
+          total={stages.length}
+          showCounter={false}
+          animated={false}
           label={`Stage ${stage + 1} of ${stages.length}`}
         />
       </div>
-      
+
       {/* Stage information */}
       <div className="mb-6 p-4 bg-gradient-to-r from-blue-900/30 to-purple-900/30 rounded-lg border border-blue-600/30">
-        <h3 className="text-lg font-semibold text-blue-400 mb-2">{currentStage.title}</h3>
+        <h3 ref={stageHeading} tabIndex={-1} className="scroll-mt-24 text-lg font-semibold text-blue-400 mb-2">
+          {currentStage.title}
+        </h3>
         <p className="text-gray-300 mb-3">{currentStage.description}</p>
         <div className="flex items-start gap-2">
           <Info className="w-5 h-5 text-cyan-400 mt-0.5" />
@@ -324,38 +266,39 @@ const HistogramInteractiveJourney = () => {
           </div>
         )}
       </div>
-      
+
       {/* Controls */}
       <VisualizationSection>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <ControlGroup>
             <RangeSlider
-              label={`Number of Bins: ${manualBins}`}
+              label="Number of bins"
+              className="flex-wrap [&_input]:min-w-0 [&_input]:basis-24"
               value={manualBins}
-              onChange={(value) => {
-                setManualBins(value);
-                setHasInteracted(true);
-              }}
+              onChange={setManualBins}
               min={5}
               max={50}
               step={1}
             />
-            <BinQualityIndicator binCount={manualBins} optimalBins={optimalBins} />
+            {bins.length > 0 && (
+              <p className="text-sm text-gray-400">Bin width ≈ {(bins[0].x1 - bins[0].x0).toFixed(3)}</p>
+            )}
           </ControlGroup>
-          
+
           <ControlGroup>
             {stage >= 3 ? (
               <>
                 <RangeSlider
-                  label={`Sample Size: ${sampleSize}`}
+                  label="Sample size"
+                  className="flex-wrap [&_input]:min-w-0 [&_input]:basis-24"
                   value={sampleSize}
-                  onChange={setSampleSize}
+                  onChange={size => setData(drawSample(size))}
                   min={50}
                   max={500}
                   step={50}
                 />
                 <div className="text-sm text-gray-400">
-                  Optimal bins (√{sampleSize}) = {optimalBins}
+                  Starting point for this sample: {referenceCount} bins
                 </div>
               </>
             ) : (
@@ -367,54 +310,60 @@ const HistogramInteractiveJourney = () => {
             )}
           </ControlGroup>
         </div>
-        
+
         {/* Formula display for stage 3 */}
         {stage >= 2 && (
           <div className="mt-6 p-4 bg-gray-800/50 rounded-lg text-center">
             <h4 className="text-lg font-semibold text-cyan-400 mb-2">The Square Root Rule</h4>
             <div className="text-2xl font-mono text-white">
-              k = √n
+              k = ⌈√{sampleSize}⌉ = {referenceCount}
             </div>
-            <p className="text-sm text-gray-400 mt-2">
-              where k = number of bins, n = sample size
+            <p className="text-sm text-gray-300 mt-2">
+              Round √n up to the next whole number when needed. Try neighbouring bin counts too.
             </p>
-            {stage >= 2 && (
-              <Button
-                onClick={() => setShowOptimal(!showOptimal)}
-                variant="outline"
-                size="sm"
-                className="mt-3"
-              >
-                {showOptimal ? 'Hide' : 'Show'} Optimal Bins Overlay
-              </Button>
-            )}
+            <Button
+              onClick={() => setShowReference(previous => !previous)}
+              variant="neutral"
+              size="sm"
+              className="mt-3 min-h-11 h-auto max-w-full whitespace-normal"
+            >
+              {showReference ? 'Hide' : 'Show'} reference bins
+            </Button>
           </div>
         )}
       </VisualizationSection>
-      
+
       {/* Main visualization */}
-      <GraphContainer height="400px" className="overflow-hidden">
-        <svg 
-          ref={svgRef} 
-          className="w-full h-full" 
-          style={{ 
-            background: 'transparent',
-            minHeight: '400px',
-            display: 'block'
-          }} 
+      <p className="mt-4 mb-2 text-sm text-neutral-300">
+        Each bar’s area represents the fraction of observations in its interval. Height is that fraction divided by bin width.
+        {comparing && <span className="block mt-1 text-amber-300">Dashed outline: {referenceCount} reference bins. Filled bars: {manualBins} selected bins.</span>}
+      </p>
+      <GraphContainer height="380px" className="p-2">
+        <svg
+          ref={svgRef}
+          className="block w-full h-full"
+          role="img"
+          aria-label={`Histogram of ${sampleSize} observations in ${manualBins} bins${comparing ? `, compared with ${referenceCount} reference bins` : ''}`}
         />
       </GraphContainer>
-      
+      <details className="my-4">
+        <summary className="cursor-pointer text-sm text-cyan-300">View bin counts and intervals</summary>
+        <p className="mt-2 text-sm text-neutral-300">Boundaries are rounded for display. Each bin includes its left endpoint. Only the last includes its right endpoint.</p>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <BinCounts bins={bins} label="Selected" />
+          {comparing && <BinCounts bins={reference} label="Reference" />}
+        </div>
+      </details>
+
       {/* Statistics display */}
       <StatsDisplay
         stats={[
           { label: "Data Points", value: sampleSize },
           { label: "Current Bins", value: manualBins },
-          { label: "Optimal Bins (√n)", value: optimalBins, highlight: true },
-          { label: "Difference", value: Math.abs(manualBins - optimalBins) }
+          { label: "Total counted", value: bins.reduce((sum, bin) => sum + bin.length, 0) },
+          { label: "Empty bins", value: bins.filter(bin => !bin.length).length }
         ]}
       />
-      
 
       {/* Navigation with arrow key support */}
       <SharedNavigation
@@ -425,23 +374,19 @@ const HistogramInteractiveJourney = () => {
         nextLabel="Next Stage"
         previousLabel="Previous Stage"
       />
-      
+
       {/* Learning summary for final stage */}
       {stage === 3 && (
         <div className="mt-6 p-4 bg-green-900/20 border border-green-600/30 rounded-lg">
-          <h4 className="font-semibold text-green-400 mb-2">Complete!</h4>
-          <p className="text-gray-300 mb-3">
-            You've learned the square root rule for creating optimal histograms!
-          </p>
+          <h4 className="font-semibold text-green-400 mb-2">Choosing a bin count</h4>
           <ul className="space-y-1 text-sm text-gray-300">
-            <li>Too few bins hide important patterns</li>
-            <li>Too many bins create visual noise</li>
-            <li>The square root rule (k = √n) provides a good starting point</li>
-            <li>Always adjust based on your specific data and goals</li>
+            <li>Wide bins can hide separate peaks.</li>
+            <li>Narrow bins can make random variation look like a pattern.</li>
+            <li>Start with ⌈√n⌉ bins and check which features persist as the width changes.</li>
           </ul>
         </div>
       )}
-      
+
     </VisualizationContainer>
   );
 };

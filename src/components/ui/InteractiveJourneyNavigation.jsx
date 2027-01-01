@@ -5,6 +5,7 @@ import { ProgressBar } from './ProgressBar';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { canUseLessonShortcut } from '@/utils/lessonShortcuts';
 
 /**
  * Standardized navigation component for interactive journey sections
@@ -37,13 +38,7 @@ export function InteractiveJourneyNavigation({
     if (!allowKeyboardNav) return;
 
     const handleKeyPress = (e) => {
-      const target = e.target;
-      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
-          (target instanceof Element && (target.matches('[tabindex]:not([tabindex="-1"])') || target.closest(
-            'input, textarea, select, button, a, summary, details, [role="button"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="link"], [role="menuitem"], [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="textbox"], [role="combobox"]'
-          )))) {
-        return;
-      }
+      if (!canUseLessonShortcut(e)) return;
       if (e.key === 'ArrowLeft' && currentSection > 0) {
         e.preventDefault();
         onNavigate(currentSection - 1);

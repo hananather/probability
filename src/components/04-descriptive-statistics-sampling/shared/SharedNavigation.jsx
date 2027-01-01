@@ -3,7 +3,7 @@
 import React, { useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { canUseLessonShortcut } from '@/utils/lessonShortcuts';
 
 /**
  * SharedNavigation - A consistent navigation component for all Interactive Explorer implementations
@@ -35,7 +35,7 @@ export default function SharedNavigation({
 
   // Handle keyboard navigation
   const handleKeyDown = useCallback((e) => {
-    if (disabled) return;
+    if (disabled || !canUseLessonShortcut(e)) return;
     
     if (e.key === 'ArrowLeft' && !isFirstStep) {
       e.preventDefault();
@@ -47,7 +47,7 @@ export default function SharedNavigation({
       e.preventDefault();
       onComplete();
     }
-  }, [currentStep, totalSteps, onNavigate, onComplete, disabled, isFirstStep, isLastStep]);
+  }, [currentStep, onNavigate, onComplete, disabled, isFirstStep, isLastStep]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -70,13 +70,13 @@ export default function SharedNavigation({
 
   return (
     <div className={`mt-8 pt-6 border-t border-neutral-700 ${className}`}>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Previous Button */}
         <Button
           onClick={handlePrevious}
           disabled={isFirstStep || disabled}
           variant="neutral"
-          className="flex items-center gap-2"
+          className="order-2 h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2 py-2 sm:order-none sm:flex-initial sm:px-4"
         >
           <ChevronLeft className="w-4 h-4" />
           {previousLabel}
@@ -84,16 +84,14 @@ export default function SharedNavigation({
 
         {/* Progress Indicator */}
         {showProgress && (
-          <div className="flex items-center gap-4">
+          <div className="flex w-full items-center justify-center gap-4 sm:w-auto">
             {/* Progress Bar */}
             <div className="hidden md:flex items-center gap-2">
               <span className="text-sm text-neutral-400">Progress</span>
               <div className="w-32 h-2 bg-neutral-800 rounded-full overflow-hidden">
-                <motion.div
-                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-500"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${((currentStep + 1) / totalSteps) * 100}%` }}
-                  transition={{ duration: 0.3, ease: "easeOut" }}
+                <div
+                  className="h-full bg-gradient-to-r from-blue-500 to-cyan-500 motion-safe:transition-[width]"
+                  style={{ width: `${((currentStep + 1) / totalSteps) * 100}%` }}
                 />
               </div>
               <span className="text-sm text-neutral-300 font-medium">
@@ -103,6 +101,7 @@ export default function SharedNavigation({
 
             {/* Mobile Progress Dots */}
             <div className="flex md:hidden gap-1">
+              <span className="sr-only">Step {currentStep + 1} of {totalSteps}</span>
               {Array.from({ length: totalSteps }, (_, i) => (
                 <div
                   key={i}
@@ -119,22 +118,23 @@ export default function SharedNavigation({
           </div>
         )}
 
-        {/* Next Button */}
-        <Button
-          onClick={handleNext}
-          disabled={disabled}
-          variant={isLastStep && !onComplete ? "neutral" : "primary"}
-          className="flex items-center gap-2"
-        >
-          {isLastStep && !onComplete ? "Complete" : nextLabel}
-          <ChevronRight className="w-4 h-4" />
-        </Button>
+        {(!isLastStep || onComplete) && (
+          <Button
+            onClick={handleNext}
+            disabled={disabled}
+            variant="primary"
+            className="order-3 h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2 py-2 sm:order-none sm:flex-initial sm:px-4"
+          >
+            {isLastStep ? 'Complete' : nextLabel}
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+        )}
       </div>
 
       {/* Keyboard Hint */}
-      <div className="mt-4 text-center">
-        <p className="text-xs text-neutral-500">
-          Tip: Use <kbd className="px-2 py-1 bg-neutral-800 rounded text-neutral-300">←</kbd> and{' '}
+      <div className="mt-4 hidden text-center sm:block">
+        <p className="text-xs text-neutral-400">
+          Use <kbd className="px-2 py-1 bg-neutral-800 rounded text-neutral-300">←</kbd> and{' '}
           <kbd className="px-2 py-1 bg-neutral-800 rounded text-neutral-300">→</kbd> arrow keys to navigate
         </p>
       </div>

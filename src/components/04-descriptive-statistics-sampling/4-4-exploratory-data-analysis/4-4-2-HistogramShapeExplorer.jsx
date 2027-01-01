@@ -24,14 +24,14 @@ const learningPaths = [
   },
   {
     id: 'journey',
-    title: 'Finding Optimal Bins',
-    description: 'Learn the square root rule for choosing the perfect number of bins.',
+    title: 'Choosing Histogram Bins',
+    description: 'Compare bin counts on the same sample and see which features persist.',
     icon: Calculator,
     color: 'from-violet-500 to-purple-500', 
     component: HistogramInteractiveJourney,
     difficulty: 'Intermediate',
     duration: '10 min',
-    concepts: ['Square root rule', 'k = √n formula', 'Bin optimization']
+    concepts: ['Bin width', 'Square root rule', 'Comparing shapes']
   },
   {
     id: 'shapes',

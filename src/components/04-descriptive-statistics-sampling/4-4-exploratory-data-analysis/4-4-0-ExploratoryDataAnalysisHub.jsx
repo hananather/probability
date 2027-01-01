@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { VisualizationContainer } from "@/components/ui/VisualizationContainer";
 import { cn } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
@@ -44,14 +44,14 @@ const learningPaths = [
   },
   {
     id: 'journey',
-    title: '3. Finding Optimal Bins',
-    description: 'Learn the square root rule for choosing the perfect number of bins.',
+    title: '3. Choosing Histogram Bins',
+    description: 'Compare bin counts on the same sample and see which features persist.',
     icon: Calculator,
     color: 'from-violet-500 to-purple-500', 
     component: HistogramInteractiveJourney,
     difficulty: 'Intermediate',
     duration: '10 min',
-    concepts: ['Square root rule', 'k = √n formula', 'Bin optimization']
+    concepts: ['Bin width', 'Square root rule', 'Comparing shapes']
   },
   {
     id: 'shapes',
@@ -156,6 +156,17 @@ const learningPaths = [
 
 const ExploratoryDataAnalysisHub = () => {
   const [selectedPath, setSelectedPath] = useState(null);
+  const backButton = useRef(null);
+  const lastPath = useRef(null);
+  const pathButtons = useRef(new Map());
+
+  useEffect(() => {
+    const target = selectedPath ? backButton.current : pathButtons.current.get(lastPath.current);
+    lastPath.current = selectedPath?.id;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: selectedPath ? 'start' : 'center', behavior: 'instant' });
+  }, [selectedPath]);
   
   // If a path is selected, show that component
   if (selectedPath) {
@@ -164,10 +175,11 @@ const ExploratoryDataAnalysisHub = () => {
       <div>
         <div className="mb-4">
           <Button
+            ref={backButton}
             onClick={() => setSelectedPath(null)}
             variant="outline"
             size="sm"
-            className="flex items-center gap-2"
+            className="flex scroll-mt-20 items-center gap-2"
           >
             <ChevronLeft className="w-4 h-4" />
             Back to Learning Paths
@@ -276,6 +288,11 @@ const ExploratoryDataAnalysisHub = () => {
                 <div className="flex items-center justify-between pt-2">
                   <span className="text-xs text-gray-500">⏱ {path.duration}</span>
                   <Button
+                    ref={button => {
+                      if (button) pathButtons.current.set(path.id, button);
+                      else pathButtons.current.delete(path.id);
+                    }}
+                    aria-label={`Begin ${path.title.replace(/^\d+\. /, '')}`}
                     onClick={() => setSelectedPath(path)}
                     size="sm"
                     className="px-4"
