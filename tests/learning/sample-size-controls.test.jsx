@@ -304,12 +304,22 @@ describe('sample-size domain, keyboard controls and explicit study signals', () 
     startup.resolve(); await mount(VisualExploration);
     const svg = getByRole(container, 'img', { name: 'Sample size relationship chart' });
     const point = [...svg.querySelectorAll('circle[cx]')].find(node => Math.abs(node.__data__.x - 2) < 1e-10);
-    expect(point.__data__.y).toBeCloseTo(216.09, 10);
+    // Independent reference from the two-sided 95% standard normal quantile.
+    expect(point.__data__.y).toBeCloseTo((1.959963984540054 * 15 / 2) ** 2, 10);
     await hover(svg, 220); await settle();
     expect(container.textContent).toContain('Required sample size n = 217 for E = 2.0');
     expect(svg.textContent).toContain('Required n = 217');
-    await click('Population Variability'); await hover(svg, 100); await settle();
+    // E = 2.033... is displayed as 2.0. Its label and count must use the same value.
+    await hover(svg, 224); await settle();
+    expect(container.textContent).toContain('Required sample size n = 217 for E = 2.0');
+    expect(svg.textContent).toContain('Required n = 217');
+    await click('Population Variability');
+    expect(container.textContent).not.toContain('Required sample size n = 217');
+    await hover(svg, 100); await settle();
     expect(container.textContent).toContain('Required sample size n = 25 for σ = 5.0');
+    // At σ = 11.9, prematurely approximating z by 1.96 gives 137 instead of 136.
+    await hover(svg, 232); await settle();
+    expect(container.textContent).toContain('Required sample size n = 136 for σ = 11.9');
     expect(container.textContent).toContain('before rounding');
   });
 

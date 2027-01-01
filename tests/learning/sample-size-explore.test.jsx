@@ -26,6 +26,30 @@ function expectChoice(group, selected, count) {
   expect(choices.getAllByRole('button', { pressed: false })).toHaveLength(count - 1);
 }
 
+it('makes each relationship available without hovering and renders the table only when opened', async () => {
+  render(<SampleSizeCalculation />);
+  const chart = screen.getByRole('img', { name: 'Sample size relationship chart' });
+  expect(chart).toHaveAccessibleDescription(/σ at 15.*confidence at 95%/);
+  expect(screen.queryByRole('table', { hidden: true })).toBeNull();
+  fireEvent.click(screen.getByText('See the counts at each point'));
+  await screen.findByRole('table');
+  for (const [name, parameter, count] of [
+    ['Margin of Error', 'E', 41],
+    ['Population Variability', 'sigma', 51],
+    ['Confidence Level', 'confidence', 8],
+  ]) {
+    click(name);
+    const rows = screen.getByRole('table').tBodies[0].rows;
+    expect(rows).toHaveLength(count);
+    for (const row of rows) {
+      const x = Number(row.cells[0].textContent);
+      const plan = planNormalMeanSampleSize({ sigma: 15, E: 2, confidence: 95, [parameter]: x });
+      expect(row.cells[1].textContent).toBe(plan.unroundedN.toFixed(4));
+      expect(Number(row.cells[2].textContent)).toBe(plan.n);
+    }
+  }
+});
+
 it('exposes one active choice per control group and keeps keyboard focus on the chosen button', () => {
   render(<SampleSizeCalculation />);
   expectChoice('Learning path', /^Foundations Core/, 3);

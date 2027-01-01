@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { FileText, ListChecks, UserRound } from 'lucide-react';
@@ -32,7 +31,7 @@ export function Header() {
           <SidebarTrigger />
           {/* Logo */}
           <Link href="/" className="flex min-w-0 flex-1 items-center gap-2">
-            <Image src="/probability.svg" alt="" width={28} height={28} unoptimized className="h-6 w-6 shrink-0 sm:h-7 sm:w-7" />
+            <span aria-hidden="true" className="h-6 w-6 shrink-0 bg-[url('/probability.svg')] bg-contain bg-no-repeat sm:h-7 sm:w-7" />
             <span className="truncate text-sm font-bold text-white min-[360px]:text-base sm:text-xl">Probability Lab</span>
           </Link>
 

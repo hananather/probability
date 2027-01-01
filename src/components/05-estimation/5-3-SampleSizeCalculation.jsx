@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect, useMemo, useCallback, useId } from 'react';
 import * as d3 from '@/utils/d3-utils';
-import { jStat } from 'jstat';
 import { 
   Compass, 
   Calculator, 
@@ -31,9 +30,24 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useLearningActivity } from '@/hooks/useLearningActivity';
 import { planNormalMeanSampleSize, planEnrollmentForExpectedLoss, solveBudgetSampleSize } from '@/lib/statistics/sampleSizePlanning';
 
-function useChartWidth(ref) {
+// Wait for the first visit, then preserve inputs and typeset work until the profile resets.
+function ModePanel({ active, children }) {
+  const [visited, setVisited] = useState(active);
+  useEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+
+  if (!visited && !active) return null;
+  return <div hidden={!active}>{children}</div>;
+}
+
+function useChartWidth(ref, active) {
   const [width, setWidth] = useState(0);
   useEffect(() => {
+    if (!active) {
+      setWidth(0);
+      return;
+    }
     const element = ref.current;
     if (!element) return;
     const measure = () => {
@@ -48,8 +62,8 @@ function useChartWidth(ref) {
     }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [ref]);
-  return width;
+  }, [ref, active]);
+  return active ? width : 0;
 }
 
 function FormulaScroll({ children, label, className = '' }) {
@@ -429,48 +443,87 @@ const MathematicalFoundation = React.memo(function MathematicalFoundation() {
 });
 
 // Visual Exploration Component
-export const VisualExploration = React.memo(function VisualExploration({ onComplete }) {
+const relationships = {
+  'n-E': {
+    title: 'Sample Size vs. Margin of Error',
+    description: 'Hold σ at 15 and confidence at 95%. Vary the target margin E.',
+    parameter: 'E',
+    values: d3.range(10, 51).map(tenths => tenths / 10),
+    formula: 'n ∝ 1/E²',
+    color: '#3b82f6',
+    xLabel: 'Margin of Error (E)',
+    yLabel: 'Sample Size (n)'
+  },
+  'n-sigma': {
+    title: 'Sample Size vs. Population Variability',
+    description: 'Hold the target margin at 2 and confidence at 95%. Vary σ.',
+    parameter: 'sigma',
+    values: d3.range(5, 30.5, 0.5),
+    formula: 'n ∝ σ²',
+    color: '#14b8a6',  // Chapter 7 teal
+    xLabel: 'Standard Deviation (σ)',
+    yLabel: 'Sample Size (n)'
+  },
+  'n-confidence': {
+    title: 'Sample Size vs. Confidence Level',
+    description: 'Hold σ at 15 and the target margin at 2. Vary the confidence level.',
+    parameter: 'confidence',
+    values: [90, 92, 94, 95, 96, 97, 98, 99],
+    formula: 'n ∝ z²',
+    color: '#10b981',
+    xLabel: 'Confidence Level (%)',
+    yLabel: 'Sample Size (n)'
+  }
+};
+
+function relationshipPoint({ parameter }, x) {
+  const plan = planNormalMeanSampleSize({ sigma: 15, E: 2, confidence: 95, [parameter]: x });
+  return { x, y: plan.unroundedN, n: plan.n };
+}
+
+const RelationshipValues = React.memo(function RelationshipValues({ data, relationship }) {
+  const [showValues, setShowValues] = useState(false);
+  return (
+    <details className="mt-2 text-sm" onToggle={event => setShowValues(event.currentTarget.open)}>
+      <summary className="w-fit cursor-pointer py-3 text-teal-300">See the counts at each point</summary>
+      {showValues && (
+        <div className="max-h-64 overflow-auto" tabIndex={0} role="region" aria-label="Sample size values">
+          <table className="w-full text-right tabular-nums">
+            <caption className="sr-only">{relationship.title}. {relationship.description}</caption>
+            <thead className="sticky top-0 bg-neutral-900">
+              <tr><th scope="col">{relationship.xLabel}</th><th scope="col">Before rounding (approx.)</th><th scope="col">Required n</th></tr>
+            </thead>
+            <tbody>
+              {data.map(({ x, y, n }) => (
+                <tr key={x} className="border-b border-neutral-800">
+                  <th scope="row" className="py-1 font-normal">{x}</th><td>{y.toFixed(4)}</td><td>{n}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
+  );
+});
+
+export const VisualExploration = React.memo(function VisualExploration({ active = true, onComplete }) {
   const reducedMotion = useReducedMotion();
   const [activeRelationship, setActiveRelationship] = useState('n-E');
   const svgRef = useRef(null);
-  const chartWidth = useChartWidth(svgRef);
+  const chartWidth = useChartWidth(svgRef, active);
   const exploredRelationships = useRef(new Set());
   const completionReported = useRef(false);
   const [hoveredPoint, setHoveredPoint] = useState(null);
   
-  const relationships = {
-    'n-E': {
-      title: 'Sample Size vs. Margin of Error',
-      description: 'Smaller margins require larger samples',
-      formula: 'n ∝ 1/E²',
-      color: '#3b82f6',
-      xLabel: 'Margin of Error (E)',
-      yLabel: 'Sample Size (n)'
-    },
-    'n-sigma': {
-      title: 'Sample Size vs. Population Variability',
-      description: 'More variable populations need larger samples',
-      formula: 'n ∝ σ²',
-      color: '#14b8a6',  // Chapter 7 teal
-      xLabel: 'Standard Deviation (σ)',
-      yLabel: 'Sample Size (n)'
-    },
-    'n-confidence': {
-      title: 'Sample Size vs. Confidence Level',
-      description: 'Higher confidence requires larger samples',
-      formula: 'n ∝ z²',
-      color: '#10b981',
-      xLabel: 'Confidence Level (%)',
-      yLabel: 'Sample Size (n)'
-    }
-  };
-  
-  // Calculate z-value based on confidence
-  const getZ = (confidence) => jStat.normal.inv((1 + confidence / 100) / 2, 0, 1);
-  
+  const relationship = relationships[activeRelationship];
+  const data = useMemo(() => relationship.values.map(x => relationshipPoint(relationship, x)), [relationship]);
+  const descriptionId = useId();
+
   useEffect(() => {
+    setHoveredPoint(null);
     if (!svgRef.current || chartWidth <= 0) return;
-    
+
     const svg = d3.select(svgRef.current);
     const width = chartWidth;
     const height = 450;
@@ -490,69 +543,22 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
     
     gradient.append("stop")
       .attr("offset", "0%")
-      .attr("stop-color", relationships[activeRelationship].color)
+      .attr("stop-color", relationship.color)
       .attr("stop-opacity", 0.8);
     
     gradient.append("stop")
       .attr("offset", "100%")
-      .attr("stop-color", relationships[activeRelationship].color)
+      .attr("stop-color", relationship.color)
       .attr("stop-opacity", 0.3);
     
-    // Scales and data based on relationship
-    let xScale, yScale, data;
-    
-    if (activeRelationship === 'n-E') {
-      // n vs E (inverse square relationship)
-      // Adjust x-axis to more practical margin of error values (1% to 5%)
-      xScale = d3.scaleLinear()
-        .domain([1, 5])
-        .range([margin.left, width - margin.right]);
-      
-      // Calculate max sample size for the minimum margin of error to set proper y-axis scale
-      const maxSampleSize = Math.pow((1.96 * 15) / 1, 2); // ~864 when E = 1
-      
-      yScale = d3.scaleLinear()
-        .domain([0, Math.ceil(maxSampleSize * 1.1)]) // Add 10% padding
-        .range([height - margin.bottom, margin.top]);
-      
-      // Generate curve: n = (1.96 * 15 / E)²
-      // Start from E = 1 instead of 0.5 for more practical values
-      data = d3.range(1, 5.1, 0.1).map(E => ({
-        x: E,
-        y: Math.pow((1.96 * 15) / E, 2)
-      }));
-    } else if (activeRelationship === 'n-sigma') {
-      // n vs σ
-      xScale = d3.scaleLinear()
-        .domain([5, 30])
-        .range([margin.left, width - margin.right]);
-      
-      yScale = d3.scaleLinear()
-        .domain([0, 1000])
-        .range([height - margin.bottom, margin.top]);
-      
-      // Generate curve: n = (1.96 * σ / 2)²
-      data = d3.range(5, 30.5, 0.5).map(sigma => ({
-        x: sigma,
-        y: Math.pow((1.96 * sigma) / 2, 2)
-      }));
-    } else {
-      // n vs confidence
-      xScale = d3.scaleLinear()
-        .domain([90, 99])
-        .range([margin.left, width - margin.right]);
-      
-      yScale = d3.scaleLinear()
-        .domain([0, 1000])
-        .range([height - margin.bottom, margin.top]);
-      
-      // Generate curve for different confidence levels
-      data = [90, 92, 94, 95, 96, 97, 98, 99].map(conf => ({
-        x: conf,
-        y: Math.pow((getZ(conf) * 15) / 2, 2)
-      }));
-    }
-    
+    const xScale = d3.scaleLinear()
+      .domain([data[0].x, data[data.length - 1].x])
+      .range([margin.left, width - margin.right])
+      .clamp(true);
+    const yScale = d3.scaleLinear()
+      .domain([0, activeRelationship === 'n-E' ? Math.ceil(data[0].y * 1.1) : 1000])
+      .range([height - margin.bottom, margin.top]);
+
     // Create main group
     const g = svg.append("g").attr('class', 'relationship-plot');
     
@@ -579,7 +585,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
       .attr("stroke", "#374151")
       .attr("stroke-opacity", 0.2);
     
-    addChartLabel(xAxis, relationships[activeRelationship].xLabel, width, compact);
+    addChartLabel(xAxis, relationship.xLabel, width, compact);
     
     const yAxis = g.append("g")
       .attr("transform", `translate(${margin.left},0)`)
@@ -599,7 +605,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
       .attr("fill", "white")
       .style("text-anchor", "middle")
       .style("font-size", compact ? "12px" : "14px")
-      .text(relationships[activeRelationship].yLabel);
+      .text(relationship.yLabel);
     
     // Draw relationship curve with animation
     const line = d3.line()
@@ -610,7 +616,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
     const path = g.append("path")
       .datum(data)
       .attr("fill", "none")
-      .attr("stroke", relationships[activeRelationship].color)
+      .attr("stroke", relationship.color)
       .attr("stroke-width", 3)
       .attr("d", line)
       .attr("clip-path", "url(#chart-area-clip)");
@@ -636,7 +642,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
       .attr("r", 4)
       .attr("cx", d => xScale(d.x))
       .attr("cy", d => yScale(d.y))
-      .attr("fill", relationships[activeRelationship].color)
+      .attr("fill", relationship.color)
       .attr("stroke", "#f3f4f6")
       .attr("stroke-width", 1)
       .attr("opacity", 0.8);
@@ -647,16 +653,17 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
     
     focus.append("circle")
       .attr("r", 6)
-      .attr("fill", relationships[activeRelationship].color)
+      .attr("fill", relationship.color)
       .attr("stroke", "white")
       .attr("stroke-width", 2);
     
     const tooltip = focus.append("g").attr('class', 'hover-tooltip');
     
+    const halfWidth = Math.max(0, Math.min(62, width / 2 - 4));
     tooltip.append("rect")
-      .attr("x", -50)
+      .attr("x", -halfWidth)
       .attr("y", -35)
-      .attr("width", 100)
+      .attr("width", 2 * halfWidth)
       .attr("height", 30)
       .attr("fill", "rgba(0,0,0,0.9)")
       .attr("rx", 5);
@@ -671,71 +678,41 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
     tooltip.append("text")
       .attr("text-anchor", "middle")
       .attr("y", -8)
-      .attr("fill", relationships[activeRelationship].color)
+      .attr("fill", relationship.color)
       .attr("font-size", "10px");
     
-    // Create invisible overlay for mouse tracking
+    // Use the value shown to students for the count. Ignore motion within one displayed tenth.
+    let lastX = null;
     g.append("rect")
-      .attr("width", width - margin.left - margin.right)
+      .attr("width", plotWidth)
       .attr("height", height - margin.top - margin.bottom)
       .attr("x", margin.left)
       .attr("y", margin.top)
       .attr("fill", "transparent")
-      .on("mousemove", mousemove)
+      .on("mousemove", event => {
+        const [mouseX] = d3.pointer(event);
+        const x = Number(xScale.invert(mouseX).toFixed(1));
+        if (x === lastX) return;
+        lastX = x;
+        const point = relationshipPoint(relationship, x);
+        const px = xScale(x);
+        const py = yScale(point.y);
+        focus.attr("opacity", 1).attr("transform", `translate(${px},${py})`);
+        const tooltipX = Math.max(halfWidth + 4, Math.min(width - halfWidth - 4, px)) - px;
+        tooltip.attr("transform", `translate(${tooltipX},0)`);
+        focus.select("text:first-of-type").text(`Required n = ${point.n}`);
+        const label = { E: 'E', sigma: 'σ', confidence: 'Confidence (%)' }[relationship.parameter];
+        focus.select("text:last-of-type").text(`${label} = ${x.toFixed(1)}`);
+        setHoveredPoint(point);
+      })
       .on("mouseout", () => {
+        lastX = null;
         focus.attr("opacity", 0);
         setHoveredPoint(null);
       });
-    
-    function mousemove(event) {
-      const [mouseX] = d3.pointer(event);
-      // Fix: don't add margin.left when inverting - mouseX is already relative to the SVG
-      let x = xScale.invert(mouseX);
-      
-      // Clamp x to the domain bounds for each relationship type
-      if (activeRelationship === 'n-E') {
-        x = Math.max(1, Math.min(5, x)); // Domain: [1, 5]
-      } else if (activeRelationship === 'n-sigma') {
-        x = Math.max(5, Math.min(30, x)); // Domain: [5, 30]
-      } else {
-        x = Math.max(90, Math.min(99, x)); // Domain: [90, 99]
-      }
-      
-      let y;
-      if (activeRelationship === 'n-E') {
-        y = Math.pow((1.96 * 15) / x, 2);
-      } else if (activeRelationship === 'n-sigma') {
-        y = Math.pow((1.96 * x) / 2, 2);
-      } else {
-        y = Math.pow((getZ(x) * 15) / 2, 2);
-      }
-      
-      // Get the actual y-axis domain max from the current scale
-      const yDomainMax = yScale.domain()[1];
-      
-      // Only show hover if y is within the valid range
-      if (y > 0 && y <= yDomainMax) {
-        focus.attr("opacity", 1)
-          .attr("transform", `translate(${xScale(x)},${yScale(y)})`);
-        const tooltipX = Math.max(54, Math.min(width - 54, xScale(x))) - xScale(x);
-        tooltip.attr('transform', `translate(${tooltipX},${yScale(y) < 40 ? 45 : 0})`);
-        
-        focus.select("text:first-of-type")
-          .text(`Required n = ${Math.ceil(y)}`);
-        
-        focus.select("text:last-of-type")
-          .text(`${activeRelationship === 'n-confidence' ? 'Confidence (%)' : relationships[activeRelationship].xLabel.split(' ')[0]} = ${x.toFixed(1)}`);
-        
-        setHoveredPoint({ x, y });
-      } else {
-        // Hide the hover if outside bounds
-        focus.attr("opacity", 0);
-        setHoveredPoint(null);
-      }
-    }
-    
+
     return () => { svg.selectAll('*').interrupt(); svg.selectAll('*').remove(); };
-  }, [activeRelationship, chartWidth, reducedMotion]);
+  }, [activeRelationship, chartWidth, data, reducedMotion, relationship]);
   
   const selectRelationship = (relationship) => {
     setActiveRelationship(relationship);
@@ -753,7 +730,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
           How Sample Size Depends on Your Requirements
         </h3>
         <p className="text-neutral-400">
-          Explore the fundamental relationships that drive sample size
+          Change one quantity while keeping the other two fixed.
         </p>
       </div>
       
@@ -766,7 +743,7 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
             aria-pressed={activeRelationship === key}
             className={`max-w-full px-4 sm:px-6 py-3 rounded-lg font-medium transition-all ${
               activeRelationship === key
-                ? 'text-white shadow-lg'
+                ? 'text-neutral-950 shadow-lg'
                 : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600'
             }`}
             style={{
@@ -783,48 +760,44 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
         <div className="flex flex-wrap gap-4 justify-between items-start mb-6">
           <div className="min-w-0">
             <h4 className="text-lg font-semibold text-white">
-              {relationships[activeRelationship].title}
+              {relationship.title}
             </h4>
-            <p className="text-sm text-neutral-400 mt-1">
-              {relationships[activeRelationship].description}
+            <p id={descriptionId} className="text-sm text-neutral-400 mt-1">
+              {relationship.description}
             </p>
           </div>
           <div className="text-right">
             <p className="text-sm text-neutral-400">Relationship</p>
             <p className="font-mono text-lg" style={{ 
-              color: relationships[activeRelationship].color 
+              color: relationship.color
             }}>
-              {relationships[activeRelationship].formula}
+              {relationship.formula}
             </p>
           </div>
         </div>
         
         <GraphContainer height="450px" className="min-w-0 !p-0 sm:!p-4">
-          <svg ref={svgRef} width="100%" height="100%" role="img" aria-label="Sample size relationship chart" />
+          <svg ref={svgRef} width="100%" height="100%" role="img" aria-label="Sample size relationship chart" aria-describedby={descriptionId} />
         </GraphContainer>
         
-        <p className="mt-3 text-xs text-neutral-400">The curve shows the sample size before rounding; required observation counts are rounded up.</p>
+        <p className="mt-3 text-sm text-neutral-400">The curve shows the sample size before rounding. Round up to meet the target.</p>
+        <RelationshipValues data={data} relationship={relationship} />
 
         {/* Key Insights */}
-        <div 
-          className="mt-4 p-4 bg-neutral-900/50 rounded-lg"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-        >
+        <div className="mt-4 p-4 bg-neutral-900/50 rounded-lg">
           {activeRelationship === 'n-E' && (
             <div className="space-y-2 text-sm">
               <p className="flex items-start gap-2">
                 <span className="text-blue-400">•</span>
-                <span>Halving the margin of error quadruples the sample size</span>
+                <span>Halving the target margin quadruples the unrounded sample size.</span>
               </p>
               <p className="flex items-start gap-2">
                 <span className="text-blue-400">•</span>
-                <span>E = 2 → n ≈ 217, but E = 1 → n ≈ 865</span>
+                <span>For E = 2, round 216.0821 up to 217. For E = 1, round 864.3282 up to 865.</span>
               </p>
               <p className="flex items-start gap-2">
                 <span className="text-blue-400">•</span>
-                <span>Diminishing returns: precision gets expensive!</span>
+                <span>Multiplying 217 by four gives 868. Rounding only at the end saves three observations.</span>
               </p>
             </div>
           )}
@@ -832,15 +805,15 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
             <div className="space-y-2 text-sm">
               <p className="flex items-start gap-2">
                 <span className="text-purple-400">•</span>
-                <span>Doubling σ quadruples the required sample size</span>
+                <span>Doubling σ quadruples the unrounded sample size.</span>
               </p>
               <p className="flex items-start gap-2">
                 <span className="text-purple-400">•</span>
-                <span>More homogeneous populations are easier to study</span>
+                <span>At σ = 5 the minimum is 25. At σ = 10 it is 97.</span>
               </p>
               <p className="flex items-start gap-2">
                 <span className="text-purple-400">•</span>
-                <span>Consider stratification for highly variable populations</span>
+                <span>Keep the full value of the critical z score until the final step.</span>
               </p>
             </div>
           )}
@@ -864,13 +837,9 @@ export const VisualExploration = React.memo(function VisualExploration({ onCompl
         
         {/* Current hover information */}
         {hoveredPoint && (
-          <div
-            className="mt-4 p-3 bg-neutral-900 rounded-lg text-sm"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
+          <div className="mt-4 p-3 bg-neutral-900 rounded-lg text-sm">
             <p className="text-neutral-400">
-              At this point: Required sample size n = {Math.ceil(hoveredPoint.y)}
+              At this point: Required sample size n = {hoveredPoint.n}
               {activeRelationship === 'n-E' && ` for E = ${hoveredPoint.x.toFixed(1)}`}
               {activeRelationship === 'n-sigma' && ` for σ = ${hoveredPoint.x.toFixed(1)}`}
               {activeRelationship === 'n-confidence' && ` for ${hoveredPoint.x.toFixed(1)}% confidence`}
@@ -1535,7 +1504,7 @@ const ExamPracticeProblems = React.memo(function ExamPracticeProblems({ onComple
 });
 
 // Sample Size Calculator Component
-const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComplete, onSaveCalculation }) {
+const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ active = true, onComplete, onSaveCalculation }) {
   const controlId = useId();
   const [mode, setMode] = useState('calculate'); // calculate, explore
   const [inputs, setInputs] = useState({
@@ -1825,7 +1794,7 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator({ onComple
           )}
         </div>
       ) : (
-        <ExplorationMode inputs={inputs} plan={plan} />
+        <ExplorationMode active={active} inputs={inputs} plan={plan} />
       )}
     </VisualizationSection>
   );
@@ -1850,7 +1819,7 @@ const explorationParameters = {
   },
 };
 
-const ExplorationMode = React.memo(function ExplorationMode({ inputs, plan }) {
+const ExplorationMode = React.memo(function ExplorationMode({ active = true, inputs, plan }) {
   const [parameter, setParameter] = useState('E');
   const descriptionId = useId();
   const { label: xLabel, values, description } = explorationParameters[parameter];
@@ -1862,7 +1831,7 @@ const ExplorationMode = React.memo(function ExplorationMode({ inputs, plan }) {
   }, [inputs, parameter, plan.message, values]);
   const chartAvailable = data.length > 0 && data.every(point => Number.isFinite(point.y));
   const svgRef = useRef(null);
-  const chartWidth = useChartWidth(svgRef);
+  const chartWidth = useChartWidth(svgRef, active);
   
   useEffect(() => {
     if (!svgRef.current || chartWidth <= 0) return;
@@ -2143,7 +2112,7 @@ const LiveCalculations = React.memo(function LiveCalculations({ scenario, budget
 });
 
 // Cost-Benefit Analysis Component
-export const CostBenefitAnalysis = React.memo(function CostBenefitAnalysis({ onComplete }) {
+export const CostBenefitAnalysis = React.memo(function CostBenefitAnalysis({ active = true, onComplete }) {
   const reducedMotion = useReducedMotion();
   const [scenario, setScenario] = useState({
     costPerSubject: 100,
@@ -2166,7 +2135,7 @@ export const CostBenefitAnalysis = React.memo(function CostBenefitAnalysis({ onC
     }
   };
   const svgRef = useRef(null);
-  const chartWidth = useChartWidth(svgRef);
+  const chartWidth = useChartWidth(svgRef, active);
   
   // Calculate total cost for given n
   const calculateCost = useCallback((n) => {
@@ -2944,7 +2913,7 @@ export default function SampleSizeCalculation({ learning } = {}) {
       <VisualizationContainer
         className="min-w-0 !p-3 sm:!p-5 [&_.grid>*]:min-w-0"
         title="5.3 Sample Size Determination"
-        description="Find the perfect balance between precision, confidence, and cost"
+        description="Choose the smallest sample that meets a precision target and check what it costs."
       >
       <BackToHub chapter={5} />
       
@@ -2955,68 +2924,51 @@ export default function SampleSizeCalculation({ learning } = {}) {
       />
       
       {/* FOUNDATIONS Mode */}
-      <div style={{ display: mode === LEARNING_MODES.FOUNDATIONS ? 'block' : 'none' }}>
+      <ModePanel active={mode === LEARNING_MODES.FOUNDATIONS}>
         {/* Conceptual Introduction */}
         <div className="mb-8 p-6 bg-gradient-to-br from-teal-900/20 to-blue-900/20 rounded-lg border border-teal-700/50">
-        <h2 className="text-2xl font-bold text-teal-400 mb-4">The Fundamental Question</h2>
-        <div className="space-y-4 text-neutral-300">
-          <p>
-            Before collecting any data, researchers face a critical question: 
-            <span className="text-teal-400 font-semibold"> "How many observations do we need?"</span> 
-            Too few and your results are unreliable. Too many and you waste time and money.
-          </p>
-          <div className="bg-neutral-800/50 rounded-lg p-4">
-            <h3 className="font-semibold text-yellow-400 mb-2">The Three-Way Trade-off</h3>
-            <ul className="space-y-2 text-sm">
-              <li className="flex items-start gap-2">
-                <span className="text-teal-400">1.</span>
-                <div>
-                  <span className="font-semibold">Precision (E):</span> How narrow should the interval be?
-                  A political poll with ±10% is less useful than one with ±3%.
-                </div>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-teal-400">2.</span>
-                <div>
-                  <span className="font-semibold">Confidence (1-α):</span> What coverage should the method achieve across repeated samples?
-                  95% is a common choice; 99% coverage requires a larger sample under the same assumptions.
-                </div>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-teal-400">3.</span>
-                <div>
-                  <span className="font-semibold">Cost/Time:</span> What resources are available? 
-                  Each additional subject costs money and time.
-                </div>
-              </li>
+          <h2 className="text-2xl font-bold text-teal-400 mb-4">The Fundamental Question</h2>
+          <div className="space-y-4 text-neutral-300">
+            <p>
+              How many measurements do you need to estimate a mean length to within 2 mm at 95% confidence?
+              Assume independent, normally distributed measurements with a known standard deviation of 15 mm.
+            </p>
+            <ul className="space-y-2 rounded-lg bg-neutral-800/50 p-4">
+              <li><strong>Precision.</strong> A target margin of 2 mm allows a total interval width of 4 mm.</li>
+              <li><strong>Confidence.</strong> Over many independent samples, about 95% of intervals constructed this way would cover the true mean.</li>
+              <li><strong>Cost.</strong> Each measurement costs $10. How much more would you spend to reduce the target margin to 1 mm at the same confidence level?</li>
             </ul>
+            <details>
+              <summary className="w-fit cursor-pointer py-3 text-teal-300">Check the extra cost</summary>
+              <p className="mt-2">
+                The minimum rises from 217 to 865 measurements. The extra 648 measurements cost $6,480.
+                The graph below shows why you should round up only at the end.
+              </p>
+            </details>
           </div>
-          <p className="text-sm italic text-neutral-400">
-            This section teaches you to optimize this trade-off using mathematical precision.
-          </p>
         </div>
-      </div>
-        
+
         {/* Additional Foundations Content */}
         <MathematicalFoundation />
-        <VisualExploration onComplete={handleActivityComplete} />
-      </div>
+        <VisualExploration active={mode === LEARNING_MODES.FOUNDATIONS} onComplete={handleActivityComplete} />
+      </ModePanel>
       
       {/* PRACTICE Mode */}
-      <div style={{ display: mode === LEARNING_MODES.PRACTICE ? 'block' : 'none' }}>
+      <ModePanel active={mode === LEARNING_MODES.PRACTICE}>
         <InteractiveFormulaBuilder onComplete={handleActivityComplete} />
-        <SampleSizeCalculator 
-          onComplete={handleActivityComplete} 
-          onSaveCalculation={handleSaveCalculation} 
+        <SampleSizeCalculator
+          active={mode === LEARNING_MODES.PRACTICE}
+          onComplete={handleActivityComplete}
+          onSaveCalculation={handleSaveCalculation}
         />
         <ExamPracticeProblems onComplete={handleActivityComplete} />
-      </div>
+      </ModePanel>
       
       {/* APPLICATIONS Mode */}
-      <div style={{ display: mode === LEARNING_MODES.APPLICATIONS ? 'block' : 'none' }}>
-        <CostBenefitAnalysis onComplete={handleActivityComplete} />
+      <ModePanel active={mode === LEARNING_MODES.APPLICATIONS}>
+        <CostBenefitAnalysis active={mode === LEARNING_MODES.APPLICATIONS} onComplete={handleActivityComplete} />
         <RealWorldScenarios onComplete={handleActivityComplete} />
-      </div>
+      </ModePanel>
 
       </fieldset>
       {learning && <section aria-labelledby={progressHeadingId} className="mt-8 rounded-lg border border-teal-700/50 bg-teal-900/10 p-4 sm:p-6">

@@ -61,7 +61,7 @@ let originalBounds, originalClientWidth, width, observers;
 
 function measuredWidth(element) {
   for (let node = element; node; node = node.parentElement) {
-    if (node.style?.display === 'none') return 0;
+    if (node.hidden || node.style?.display === 'none') return 0;
   }
   return width;
 }
@@ -266,8 +266,8 @@ describe('sample-size responsive chart geometry and equation access', () => {
     width = 0; startup.resolve(); await mount(undefined, {}, true);
     const relationship = chart('Sample size relationship chart'); expect(relationship.querySelector('defs')).toBeNull();
     await resize(136, 320); expectGeometry(relationship, 136, 450);
-    // The Applications subtree stays mounted but hidden; width-zero charts are not assessed as visible.
-    const budget = container.querySelector('svg[aria-label="Sample size budget chart"]'); expect(budget.querySelector('defs')).toBeNull();
+    expect(container.querySelector('svg[aria-label="Sample size budget chart"]')).toBeNull();
+    expect(container.textContent).not.toContain('Sample Size Calculator');
     await click(/Practice/); await click('Explore'); await resize(136, 320);
     const calculator = chart('Sample size calculator exploration chart'); expectGeometry(calculator, 136, 300);
     const original = calculatorData(calculator).map(point => ({ ...point }));
@@ -275,13 +275,25 @@ describe('sample-size responsive chart geometry and equation access', () => {
     await click('Vary Confidence'); expectGeometry(calculator, 1100, 300);
     expect(calculatorData(calculator).map(point => point.x)).toEqual([90, 92, 94, 95, 96, 97, 98, 99]);
     await click(/Applications/); await resize(136, 320);
-    expect(chart('Sample size budget chart')).toBe(budget); expectGeometry(budget, 136, 500);
+    const budget = chart('Sample size budget chart');
+    expectGeometry(budget, 136, 500);
+    expect(calculator.querySelector('path')).toBeNull();
+    expect(observers.filter(item => item.active).map(item => item.element)).toEqual([budget]);
     const scenario = getByRole(container, 'heading', { name: 'Scenario Parameters' }).parentElement;
     const sliders = getAllByRole(scenario, 'slider');
     await act(async () => fireEvent.change(sliders[0], { target: { value: '200' } })); await settle();
     expectGeometry(budget, 136, 500); expect(getByText(scenario, '$200')).toBeVisible();
     const annotation = budget.querySelector('.optimal-annotation'); expect(annotation).not.toBeNull();
     const text = annotation.querySelector('text'); expect(text.querySelectorAll('tspan')).toHaveLength(2);
+    await click(/Practice/);
+    expect(chart('Sample size calculator exploration chart')).toBe(calculator);
+    expect(budget.querySelector('path')).toBeNull();
+    expect(calculatorData(calculator).map(point => point.x)).toEqual([90, 92, 94, 95, 96, 97, 98, 99]);
+    await resize(1100, 1440);
+    await click(/Applications/);
+    expect(chart('Sample size budget chart')).toBe(budget);
+    expectGeometry(budget, 1100, 500);
+    expect(getByText(scenario, '$200')).toBeVisible();
     expectRendered();
   });
 
