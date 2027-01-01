@@ -1,16 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import React, { useState } from "react";
 import { VisualizationContainer } from "@/components/ui/VisualizationContainer";
 import { cn } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
-import { TrendingUp, BookOpen, Eye, ChevronLeft } from "lucide-react";
-
-const loading = () => <p role="status" className="py-6 text-neutral-300">Loading lesson…</p>;
-const SamplingDistributionsInteractive = dynamic(() => import("./4-5-1-SamplingDistributionsInteractive"), { loading });
-const SamplingDistributionsTheory = dynamic(() => import("./4-5-2-SamplingDistributionsTheory"), { loading });
-const SamplingDistributionsVisual = dynamic(() => import("./4-5-3-SamplingDistributionsVisual"), { loading });
+import { TrendingUp, BookOpen, Eye } from "lucide-react";
+import PathLesson from "../shared/PathLesson";
 
 // Learning paths configuration
 const learningPaths = [
@@ -20,7 +15,7 @@ const learningPaths = [
     description: 'Start here! Build intuition by taking samples from populations and watching distributions emerge.',
     icon: TrendingUp,
     color: 'from-blue-500 to-indigo-500',
-    component: SamplingDistributionsInteractive,
+    load: () => import('./4-5-1-SamplingDistributionsInteractive'),
     difficulty: 'Beginner',
     duration: '15 min',
     concepts: ['Population vs sample', 'Sample means', 'Sampling variability', 'Distribution shape']
@@ -31,7 +26,7 @@ const learningPaths = [
     description: 'Understand the mathematics behind sampling distributions and standard error.',
     icon: BookOpen,
     color: 'from-indigo-500 to-purple-500',
-    component: SamplingDistributionsTheory,
+    load: () => import('./4-5-2-SamplingDistributionsTheory'),
     difficulty: 'Intermediate',
     duration: '12 min',
     concepts: ['Expected value', 'Standard error', 'Sample size effects', 'Mathematical properties']
@@ -42,7 +37,7 @@ const learningPaths = [
     description: 'See sampling distributions come to life through dynamic visualizations.',
     icon: Eye,
     color: 'from-purple-500 to-pink-500',
-    component: SamplingDistributionsVisual,
+    load: () => import('./4-5-3-SamplingDistributionsVisual'),
     difficulty: 'Intermediate',
     duration: '10 min',
     concepts: ['Distribution patterns', 'Sample size impact', 'Convergence behavior', 'Visual insights']
@@ -51,27 +46,17 @@ const learningPaths = [
 
 const SamplingDistributionsHub = () => {
   const [selectedPath, setSelectedPath] = useState(null);
-  
+  const [returnTo, setReturnTo] = useState(null);
+
   if (selectedPath) {
-    const SelectedComponent = selectedPath.component;
     return (
-      <div>
-        <div className="mb-4">
-          <Button
-            onClick={() => setSelectedPath(null)}
-            variant="outline"
-            size="sm"
-            className="flex items-center gap-2"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Learning Paths
-          </Button>
-        </div>
-        <SelectedComponent />
-      </div>
+      <PathLesson load={selectedPath.load} onBack={() => {
+        setReturnTo(selectedPath);
+        setSelectedPath(null);
+      }} />
     );
   }
-  
+
   return (
     <VisualizationContainer
       title="4.5 Introduction to Sampling Distributions"
@@ -117,7 +102,7 @@ const SamplingDistributionsHub = () => {
                 </div>
                 
                 <div>
-                  <h3 className="text-lg font-semibold mb-2">{path.title}</h3>
+                  <h3 id={path.id} className="text-lg font-semibold mb-2">{path.title}</h3>
                   <p className="text-sm text-gray-400 mb-3">{path.description}</p>
                 </div>
                 
@@ -137,8 +122,10 @@ const SamplingDistributionsHub = () => {
                   <span className="text-xs text-gray-500">⏱ {path.duration}</span>
                   <Button
                     onClick={() => setSelectedPath(path)}
+                    aria-describedby={path.id}
+                    autoFocus={returnTo === path}
                     size="sm"
-                    className="px-4"
+                    className="min-h-11 px-4"
                   >
                     Begin
                   </Button>

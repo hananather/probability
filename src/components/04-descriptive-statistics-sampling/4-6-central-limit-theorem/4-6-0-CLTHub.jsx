@@ -1,16 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import React, { useState } from "react";
 import { VisualizationContainer } from "@/components/ui/VisualizationContainer";
 import { cn } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
-import { Activity, Sparkles, FlaskConical, ChevronLeft } from "lucide-react";
-
-const loading = () => <p role="status" className="py-6 text-neutral-300">Loading lesson…</p>;
-const CLTGateway = dynamic(() => import("./4-6-1-CLTGateway"), { loading });
-const CLTProperties = dynamic(() => import("./4-6-2-CLTProperties"), { loading });
-const CLTSimulation = dynamic(() => import("./4-6-3-CLTSimulation"), { loading });
+import { Activity, Sparkles, FlaskConical } from "lucide-react";
+import PathLesson from "../shared/PathLesson";
 
 // Learning paths configuration
 const learningPaths = [
@@ -20,7 +15,7 @@ const learningPaths = [
     description: 'Start here! Discover why the Central Limit Theorem is called the cornerstone of statistics.',
     icon: Activity,
     color: 'from-cyan-500 to-blue-500',
-    component: CLTGateway,
+    load: () => import('./4-6-1-CLTGateway'),
     difficulty: 'Beginner',
     duration: '10 min',
     concepts: ['CLT statement', 'Why it matters', 'Basic intuition', 'Real applications']
@@ -31,7 +26,7 @@ const learningPaths = [
     description: 'Explore the mathematical properties and conditions of the Central Limit Theorem.',
     icon: Sparkles,
     color: 'from-blue-500 to-indigo-500',
-    component: CLTProperties,
+    load: () => import('./4-6-2-CLTProperties'),
     difficulty: 'Intermediate',
     duration: '12 min',
     concepts: ['Mathematical conditions', 'Sample size requirements', 'Rate of convergence', 'Edge cases']
@@ -42,7 +37,7 @@ const learningPaths = [
     description: 'Change the population shape and sample size, then compare the sample means with a normal curve.',
     icon: FlaskConical,
     color: 'from-indigo-500 to-purple-500',
-    component: CLTSimulation,
+    load: () => import('./4-6-3-CLTSimulation'),
     difficulty: 'Intermediate',
     duration: '15 min',
     concepts: ['Interactive simulation', 'Different distributions', 'Sample size effects', 'Normal approximation']
@@ -51,27 +46,17 @@ const learningPaths = [
 
 const CLTHub = () => {
   const [selectedPath, setSelectedPath] = useState(null);
-  
+  const [returnTo, setReturnTo] = useState(null);
+
   if (selectedPath) {
-    const SelectedComponent = selectedPath.component;
     return (
-      <div>
-        <div className="mb-4">
-          <Button
-            onClick={() => setSelectedPath(null)}
-            variant="outline"
-            size="sm"
-            className="flex items-center gap-2"
-          >
-            <ChevronLeft className="w-4 h-4" />
-            Back to Learning Paths
-          </Button>
-        </div>
-        <SelectedComponent />
-      </div>
+      <PathLesson load={selectedPath.load} onBack={() => {
+        setReturnTo(selectedPath);
+        setSelectedPath(null);
+      }} />
     );
   }
-  
+
   return (
     <VisualizationContainer
       title="4.6 Central Limit Theorem"
@@ -123,7 +108,7 @@ const CLTHub = () => {
                 </div>
                 
                 <div>
-                  <h3 className="text-lg font-semibold mb-2">{path.title}</h3>
+                  <h3 id={path.id} className="text-lg font-semibold mb-2">{path.title}</h3>
                   <p className="text-sm text-gray-400 mb-3">{path.description}</p>
                 </div>
                 
@@ -143,8 +128,10 @@ const CLTHub = () => {
                   <span className="text-xs text-gray-500">⏱ {path.duration}</span>
                   <Button
                     onClick={() => setSelectedPath(path)}
+                    aria-describedby={path.id}
+                    autoFocus={returnTo === path}
                     size="sm"
-                    className="px-4"
+                    className="min-h-11 px-4"
                   >
                     Begin
                   </Button>
