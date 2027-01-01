@@ -11,7 +11,6 @@ import {
 import { colors, typography, components, formatNumber, cn, createColorScheme } from '../../lib/design-system';
 import { RangeSlider } from '../ui/RangeSlider';
 import { tutorial_2_2_1 } from '@/tutorials/chapter2.jsx';
-import { Chapter2ReferenceSheet } from '../reference-sheets/Chapter2ReferenceSheet';
 
 // Use probability color scheme for discrete distributions
 const colorScheme = createColorScheme('probability');
@@ -515,7 +514,6 @@ export default function ExpectationVariance() {
 
   return (
     <>
-      <Chapter2ReferenceSheet mode="floating" />
       <VisualizationContainer
       title="🎲 Expectation & Variance Explorer"
       tutorialSteps={tutorial_2_2_1}

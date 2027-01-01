@@ -12,7 +12,6 @@ import BackToHub from '@/components/ui/BackToHub';
 import SectionComplete from '@/components/ui/SectionComplete';
 import { BookOpen, Code, FileText, Zap, AlertCircle, CheckCircle } from 'lucide-react';
 import { QuizBreak } from '../mdx/QuizBreak';
-import { Chapter5ReferenceSheet } from '../reference-sheets/Chapter5ReferenceSheet';
 import { useMathJax } from '@/hooks/useMathJax';
 
 // Get Chapter 5 color scheme
@@ -115,7 +114,7 @@ const FoundationsContent = React.memo(function FoundationsContent() {
               <span className="text-red-400">❌ Wrong:</span> Using CI without checking normality for small samples
             </p>
             <p className="text-sm text-neutral-300">
-              <span className="text-green-400">✓ Correct:</span> Verify normality when n &lt; 30
+              <span className="text-green-400">✓ Correct:</span> Check independence and look for strong skew or outliers, especially in small samples.
             </p>
           </div>
         </div>
@@ -144,9 +143,10 @@ const FoundationsContent = React.memo(function FoundationsContent() {
           
           <div className="bg-neutral-800/50 rounded p-4">
             <h4 className="font-semibold text-white mb-2">When to Use Z vs T</h4>
+            <p className="mb-2 text-sm text-neutral-300">For a mean based on independent observations from the same normal population, both methods below give exact coverage under their stated assumptions.</p>
             <ul className="text-sm text-neutral-300 space-y-1">
-              <li>• Use Z: σ known, any sample size</li>
-              <li>• Use T: σ unknown (using s), especially for n &lt; 30</li>
+              <li>• Use z when σ is known.</li>
+              <li>• Use t with n − 1 degrees of freedom when you estimate σ with s.</li>
             </ul>
           </div>
         </div>
@@ -198,7 +198,7 @@ const WorkedExamplesContent = React.memo(function WorkedExamplesContent() {
           { label: "Identify values", value: "x̄ = 82, σ = 15, n = 64, α = 0.10" },
           { label: "Find critical value", value: "z₀.₀₅ = 1.645" },
           { label: "Calculate SE", value: "SE = 15/√64 = 1.875" },
-          { label: "Calculate margin", value: "ME = 1.645 × 1.875 = 3.08" },
+          { label: "Calculate margin", value: "ME ≈ 1.645 × 1.875 ≈ 3.08" },
           { label: "Final CI", value: "[78.92, 85.08] points" }
         ]
       }
@@ -210,7 +210,7 @@ const WorkedExamplesContent = React.memo(function WorkedExamplesContent() {
   return (
     <div ref={contentRef} className="space-y-6">
       {/* Example Selector */}
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         {examples.map((ex, i) => (
           <button
             key={i}
@@ -282,7 +282,7 @@ const QuickReferenceContent = React.memo(function QuickReferenceContent() {
   return (
     <div ref={contentRef} className="space-y-6">
       {/* Section Tabs */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           onClick={() => setSelectedSection('formulas')}
           className={`px-4 py-2 rounded-lg text-sm transition-colors ${
@@ -309,7 +309,7 @@ const QuickReferenceContent = React.memo(function QuickReferenceContent() {
       {selectedSection === 'formulas' && (
         <div className="bg-neutral-900/50 rounded-lg p-6">
           <h3 className="text-xl font-bold text-purple-400 mb-4">Formula Reference Card</h3>
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-4">
               <div className="bg-neutral-800/50 rounded p-4">
                 <h4 className="font-semibold text-white mb-2">Basic CI Formula</h4>
@@ -475,7 +475,7 @@ const InteractivePracticeContent = React.memo(function InteractivePracticeConten
       explanation: "Higher confidence requires a wider interval to be more certain of capturing the parameter."
     },
     {
-      question: "To halve the width of a CI while keeping confidence level constant, sample size must:",
+      question: "For a z interval with fixed confidence and known σ, how must the sample size change to halve its width?",
       options: [
         "Double",
         "Quadruple",
@@ -483,7 +483,7 @@ const InteractivePracticeContent = React.memo(function InteractivePracticeConten
         "Stay the same"
       ],
       correctIndex: 1,
-      explanation: "Width is proportional to 1/√n. To halve width, need √n to double, so n must quadruple."
+      explanation: "Width is proportional to 1/√n. Doubling √n halves the width, so n must quadruple."
     },
     {
       question: "A 90% CI is [45.2, 54.8]. What is the sample mean?",
@@ -512,7 +512,7 @@ const InteractivePracticeContent = React.memo(function InteractivePracticeConten
   return (
     <div className="space-y-6">
       {/* Mode Selector */}
-      <div className="flex gap-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         <button
           onClick={() => setPracticeMode('quiz')}
           className={`px-4 py-2 rounded-lg text-sm transition-colors ${
@@ -579,7 +579,7 @@ const InteractiveCalculator = React.memo(function InteractiveCalculator() {
     <div className="bg-neutral-900/50 rounded-lg p-6">
       <h3 className="text-xl font-bold text-emerald-400 mb-4">Interactive CI Calculator</h3>
       
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="space-y-4">
           <ControlGroup label="Sample Mean (x̄)">
             <input
@@ -618,7 +618,7 @@ const InteractiveCalculator = React.memo(function InteractiveCalculator() {
           </ControlGroup>
           
           <ControlGroup label="Confidence Level">
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {[90, 95, 99].map(level => (
                 <button
                   key={level}
@@ -714,8 +714,8 @@ export default function ConfidenceIntervalPractice() {
   
   return (
     <>
-      <Chapter5ReferenceSheet mode="floating" />
       <VisualizationContainer
+        className="interval-lesson !p-3 sm:!p-5 [&_.grid>*]:min-w-0"
         title="Practice: Confidence Intervals"
         description="Master confidence interval problems through practice and interactive exploration"
       >
@@ -723,20 +723,21 @@ export default function ConfidenceIntervalPractice() {
         {/* Back to Hub */}
         <BackToHub chapter={5} />
         
-        {/* Tab Navigation (Chapter 7 Style) */}
+        {/* Practice sections */}
         <div className="border-b border-neutral-700">
-          <div className="flex space-x-1">
+          <div role="group" aria-label="Practice sections" className="grid grid-cols-2 gap-1 sm:grid-cols-4">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
+                aria-pressed={activeTab === id}
                 onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
+                className={`flex min-h-11 items-center justify-center gap-2 px-2 py-2 text-sm font-medium rounded-lg sm:rounded-b-none transition-colors ${
                   activeTab === id
                     ? 'bg-neutral-700 text-white'
                     : 'text-neutral-400 hover:text-white hover:bg-neutral-800'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon aria-hidden="true" className="hidden lg:block w-4 h-4 shrink-0" />
                 {label}
               </button>
             ))}

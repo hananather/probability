@@ -1,5 +1,6 @@
 "use client";
-import React, { useState, useRef, useId } from "react";
+import React, { useEffect, useState, useRef, useId } from 'react';
+import { createPortal } from 'react-dom';
 import { useMathJax } from '@/hooks/useMathJax';
 import { X, StickyNote, ChevronRight, BookOpen } from 'lucide-react';
 
@@ -28,6 +29,28 @@ export const QuickReferenceCard = ({
   const contentRef = useRef(null);
   const toggleRef = useRef(null);
   const panelId = useId();
+  const cardRef = useRef(null);
+  const [toolbar, setToolbar] = useState();
+
+  // The lesson owns the content, while the sticky header keeps its control clear of the chart.
+  useEffect(() => {
+    if (mode === 'floating') setToolbar(document.getElementById('lesson-reference'));
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'floating' || !isOpen) return;
+    const dismiss = event => {
+      if (!cardRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+    };
+  }, [isOpen, mode]);
+
+
   const closeCard = () => {
     setIsOpen(false);
     toggleRef.current?.focus();
@@ -38,7 +61,7 @@ export const QuickReferenceCard = ({
 
   // Render the content
   const renderContent = () => (
-    <div ref={contentRef} className="space-y-3 max-h-96 overflow-y-auto">
+    <div ref={contentRef} className={`reference-content space-y-3 ${mode === 'floating' ? '' : 'max-h-96 overflow-y-auto'}`}>
       {sections.map((section, idx) => (
         <div 
           key={idx} 
@@ -99,58 +122,58 @@ export const QuickReferenceCard = ({
     </div>
   );
 
-  // Floating mode
   if (mode === 'floating') {
-    return (
-      <div className="fixed z-50 right-6 bottom-24" onKeyDown={event => {
-        if (event.key === 'Escape' && isOpen) {
-          event.stopPropagation();
-          closeCard();
-        }
-      }}>
-        {/* Toggle Button */}
+    if (toolbar === undefined) return null;
+    const card = (
+      <div
+        ref={cardRef}
+        className={toolbar ? undefined : 'fixed z-50 right-4 bottom-4'}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && isOpen) {
+            event.stopPropagation();
+            closeCard();
+          }
+        }}
+      >
         <button
+          type="button"
           ref={toggleRef}
+          title={title}
           aria-label={`Toggle ${title}`}
           aria-expanded={isOpen}
-          aria-controls={panelId}
-          onClick={() => setIsOpen(!isOpen)}
-          className={`absolute bottom-0 right-0 w-12 h-12 rounded-full shadow-lg flex items-center justify-center cursor-pointer 
-            ${isOpen ? `bg-${colorScheme.primary}-600` : `bg-${colorScheme.primary}-500`} 
-            hover:bg-${colorScheme.primary}-600 transition-colors`}
+          aria-controls={isOpen ? panelId : undefined}
+          onClick={() => setIsOpen(open => !open)}
+          className="flex h-10 w-10 items-center justify-center gap-2 rounded-md bg-teal-950 text-sm font-medium text-teal-200 hover:bg-teal-900 aria-expanded:bg-teal-800 focus-visible:outline-2 focus-visible:outline-teal-300 sm:h-8 sm:w-auto sm:px-3"
         >
-          <StickyNote className="w-6 h-6 text-white" />
+          <BookOpen className="h-4 w-4" aria-hidden="true" />
+          <span className="hidden sm:inline">Reference</span>
         </button>
-
-        {/* Formula Card */}
         {isOpen && (
           <div
             id={panelId}
             role="region"
             aria-label={title}
-            className={`absolute bottom-16 right-0 w-[500px] max-w-[90vw] bg-neutral-900 rounded-lg shadow-2xl 
-              border border-${colorScheme.primary}-500/50 overflow-hidden`}
+            className={`absolute z-50 flex max-h-[calc(100dvh-5rem)] w-[500px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-neutral-700 bg-neutral-900 text-white shadow-2xl ${toolbar ? 'top-full right-2 mt-2 sm:right-4' : 'bottom-full right-0 mb-2'}`}
           >
-            <div className={`bg-${colorScheme.primary}-900/30 p-3 flex items-center justify-between`}>
-              <h3 className={`font-semibold text-${colorScheme.primary}-400 text-sm`}>
-                {title}
-              </h3>
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-700 py-1 pl-4 pr-1">
+              <h3 className="text-sm font-semibold text-teal-200">{title}</h3>
               <button
+                type="button"
                 onClick={closeCard}
                 aria-label={`Close ${title}`}
-                className="flex h-8 w-8 items-center justify-center text-neutral-400 hover:text-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-neutral-300 hover:text-white focus-visible:outline-2 focus-visible:outline-teal-300"
               >
-                <X className="w-4 h-4" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
-            
-            <div className="p-4 overflow-x-auto max-w-full">
+            <div tabIndex={0} className="max-h-96 min-h-0 overflow-auto overscroll-contain p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300">
               {renderContent()}
             </div>
           </div>
         )}
       </div>
     );
+    return toolbar ? createPortal(card, toolbar) : card;
   }
 
   // Inline mode (collapsible)
@@ -158,8 +181,9 @@ export const QuickReferenceCard = ({
     return (
       <div className={`bg-neutral-900/50 rounded-lg border border-${colorScheme.primary}-500/30`}>
         <button
+          type="button"
           aria-expanded={isOpen}
-          aria-controls={panelId}
+          aria-controls={isOpen ? panelId : undefined}
           onClick={() => setIsOpen(!isOpen)}
           className={`w-full p-4 bg-${colorScheme.primary}-900/20 flex items-center justify-between 
             hover:bg-${colorScheme.primary}-900/30 transition-colors`}

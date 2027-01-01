@@ -4,18 +4,117 @@ import * as d3 from "@/utils/d3-utils";
 import { 
   VisualizationContainer, 
   VisualizationSection,
-  GraphContainer,
-  ControlGroup
+  GraphContainer
 } from '../ui/VisualizationContainer';
 import { Button } from '../ui/button';
 import { RangeSlider } from '../ui/RangeSlider';
-import { colors, typography, components, formatNumber, cn, createColorScheme } from '../../lib/design-system';
+import { cn } from '../../lib/design-system';
+import { useChartWidth } from '@/hooks/useChartWidth';
 import { useMathJax } from '../../hooks/useMathJax';
-import { Chapter6ReferenceSheet } from '../reference-sheets/Chapter6ReferenceSheet';
 import { SemanticGradientCard, SemanticGradientGrid } from '../ui/patterns/SemanticGradientCard';
 import { InterpretationBox } from '../ui/patterns/InterpretationBox';
 
-const colorScheme = createColorScheme('hypothesis');
+// A partial tail can round to 1 in floating-point arithmetic.
+const formatPValue = (p, entireRange = false) => {
+  if (p < 0.0001) return '<0.01%';
+  if (p > 0.9999 && !entireRange) return '>99.99%';
+  return (p * 100).toFixed(2) + '%';
+};
+
+// The two null distributions stay fixed as students flip coins and move the slider.
+// Adjacent binomial masses avoid recalculating factorials on each render.
+function fairCoinDistribution(n) {
+  const masses = [2 ** -n];
+  const cumulative = [masses[0]];
+  for (let k = 1; k <= n; k++) {
+    masses[k] = masses[k - 1] * (n - k + 1) / k;
+    cumulative[k] = cumulative[k - 1] + masses[k];
+  }
+  cumulative[n] = 1;
+  return { masses, cumulative };
+}
+
+const fairCoin = { 10: fairCoinDistribution(10), 100: fairCoinDistribution(100) };
+const calculatePValue = (n, k) => fairCoin[n].cumulative[k];
+
+// While a run is incomplete the null distribution stays in place, unshaded.
+const CoinDistribution = React.memo(function CoinDistribution({ n, heads = null, explorer = false }) {
+  const svgRef = useRef(null);
+  const width = useChartWidth(svgRef, true) || 640;
+  const compact = width < 470;
+  const height = compact ? 244 : 344;
+  const small = n === 10;
+  const complete = heads !== null;
+  const { masses } = fairCoin[n];
+  const zoom = !small && heads >= 30 && heads <= 70;
+  const start = zoom ? 30 : 0;
+  const end = zoom ? 70 : n;
+  const ticks = small ? (compact ? 2 : 1) : zoom ? (compact ? 10 : 5) : 20;
+  const left = 42;
+  const base = height - 46;
+  const right = width - 14;
+  const barWidth = (right - left) / (end - start + 1);
+  const x = k => left + barWidth * (k - start + 0.5);
+  const y = p => base - p * (base - 34) / (small ? 0.25 : 0.08);
+  const density = d3.line()
+    .x(k => x(k))
+    .y(k => y(Math.exp(-0.5 * ((k - 50) / 5) ** 2) / (5 * Math.sqrt(2 * Math.PI))));
+  const normal = small ? null : density(d3.range(start, end + 0.5, 0.5));
+  const pLabel = complete ? formatPValue(calculatePValue(n, heads), heads === n) : '';
+  const observation = complete ? `P(X ≤ ${heads}) ${/^[<>]/.test(pLabel) ? '' : '≈ '}${pLabel}` : 'Expected heads = 5';
+  return (
+    <figure className="min-w-0">
+      <svg
+        ref={svgRef} viewBox={`0 0 ${width} ${height}`}
+        className="block w-full" role="img"
+        aria-label={`Heads in ${n} fair coin flips. ${observation}.`}
+      >
+        <g fill="#e5e7eb" fontSize={compact ? 11 : 13}>
+          <text x={width / 2} y="17" textAnchor="middle" fontSize={compact ? 13 : 16}
+            fill={complete ? '#6ee7b7' : '#fcd34d'}>{observation}</text>
+          {(small ? [0, 5, 10, 15, 20, 25] : [0, 2, 4, 6, 8]).map(percent => (
+            <g key={percent}>
+              <line x1={left} x2={right} y1={y(percent / 100)} y2={y(percent / 100)}
+                stroke="#9ca3af" opacity={percent === 0 ? 1 : 0.24} />
+              <text x={left - 6} y={y(percent / 100) + 4} textAnchor="end">{percent}%</text>
+            </g>
+          ))}
+          {masses.slice(start, end + 1).map((mass, i) => {
+            const k = i + start;
+            const tail = complete && k <= heads;
+            const bar = barWidth * (small ? 0.88 : 0.94);
+            return (
+              <g key={k}>
+                <rect className={tail ? 'bar p-value-bar' : 'bar'}
+                  x={x(k) - bar / 2} y={y(mass)} width={bar} height={base - y(mass)}
+                  fill={tail ? '#34d399' : '#94a3b8'} opacity={k === heads ? 1 : tail ? 0.8 : 0.55}>
+                  <title>{`${k} heads · ${formatPValue(mass)}`}</title>
+                </rect>
+                {k % ticks === 0 && <text x={x(k)} y={base + 16} textAnchor="middle">{k}</text>}
+                {small && barWidth >= 50 && (
+                  <text x={x(k)} y={y(mass) - 5} textAnchor="middle">{(mass * 100).toFixed(1)}%</text>
+                )}
+              </g>
+            );
+          })}
+          {small
+            ? <line x1={x(5)} x2={x(5)} y1="34" y2={base} stroke="#fcd34d" strokeWidth="2" strokeDasharray="4 4" />
+            : <path d={normal} fill="none" stroke="#fcd34d" strokeWidth="2" />}
+          {complete && <line x1={x(heads)} x2={x(heads)} y1="34" y2={base}
+            stroke={explorer ? '#fb7185' : '#d1fae5'} strokeWidth="2" strokeDasharray="5 3" />}
+          <text x={(left + right) / 2} y={height - 7} textAnchor="middle" fontSize="13">Number of heads</text>
+        </g>
+      </svg>
+      <figcaption className="mt-2 text-sm leading-relaxed text-neutral-300">
+        Each bar gives the probability of exactly that many heads in {n} fair flips.{' '}
+        {small ? 'The yellow line marks the mean of 5.' : 'The yellow curve is the normal approximation.'}
+        {complete && ` The green bars show counts up to and including ${heads}.`}
+        {zoom && ' The graph shows 30 to 70 heads. The p-value includes every count from zero.'}
+      </figcaption>
+    </figure>
+  );
+});
+
 
 export default function HypothesisTestingFundamentals() {
   // Use MathJax hook for proper LaTeX rendering
@@ -45,114 +144,54 @@ export default function HypothesisTestingFundamentals() {
   });
   
   // Refs for D3 visualizations
-  const smallDistRef = useRef(null);
-  const largeDistRef = useRef(null);
-  const pValueRef = useRef(null);
-  
-  // Calculate binomial probability
-  const binomialProbability = (n, k, p) => {
-    const nCk = factorial(n) / (factorial(k) * factorial(n - k));
-    return nCk * Math.pow(p, k) * Math.pow(1 - p, n - k);
-  };
-  
-  const factorial = (n) => {
-    if (n <= 1) return 1;
-    return n * factorial(n - 1);
-  };
-  
-  // Calculate p-value for one-sided test (H1: p < 0.5)
-  const calculatePValue = (n, k) => {
-    let pValue = 0;
-    for (let i = 0; i <= k; i++) {
-      pValue += binomialProbability(n, i, 0.5);
-    }
-    return pValue;
-  };
-  
-  // Normal approximation for large samples
-  const normalApproximation = (x, mean, sd) => {
-    const z = (x - mean) / sd;
-    return (1 / Math.sqrt(2 * Math.PI)) * Math.exp(-0.5 * z * z) / sd;
-  };
-  
-  // Flip a single coin for small sample
-  const flipSmallSample = async () => {
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const flipSmallSample = (completeAll) => {
     if (isFlippingSmall || smallSampleFlips.length >= 10) return;
-    
     setIsFlippingSmall(true);
-    setCurrentFlipSmall('flipping');
-    
-    await new Promise(resolve => setTimeout(resolve, 400));
-    
-    const result = Math.random() < 0.5 ? 1 : 0;
-    setCurrentFlipSmall(result);
-    
-    const newFlips = [...smallSampleFlips, result];
-    setSmallSampleFlips(newFlips);
-    
-    if (newFlips.length === 10) {
-      setRevealedSections(prev => ({ ...prev, partB: true, mathExplanation: true }));
-    }
-    
-    setTimeout(() => {
-      setCurrentFlipSmall(null);
-      setIsFlippingSmall(false);
-    }, 800);
-  };
-  
-  // Auto-flip remaining coins for small sample
-  const autoFlipSmall = async () => {
-    if (isFlippingSmall) return;
-    
-    setIsFlippingSmall(true);
-    const remaining = 10 - smallSampleFlips.length;
-    const newFlips = [...smallSampleFlips];
-    
-    for (let i = 0; i < remaining; i++) {
+    const flips = [...smallSampleFlips];
+    const flip = () => {
       setCurrentFlipSmall('flipping');
-      await new Promise(resolve => setTimeout(resolve, 200));
-      
-      const result = Math.random() < 0.5 ? 1 : 0;
-      setCurrentFlipSmall(result);
-      newFlips.push(result);
-      setSmallSampleFlips([...newFlips]);
-      
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
-    
-    setCurrentFlipSmall(null);
-    setIsFlippingSmall(false);
-    setRevealedSections(prev => ({ ...prev, partB: true, mathExplanation: true }));
+      timer.current = setTimeout(() => {
+        const result = Math.random() < 0.5 ? 1 : 0;
+        flips.push(result);
+        setCurrentFlipSmall(result);
+        setSmallSampleFlips([...flips]);
+        timer.current = setTimeout(() => {
+          if (completeAll && flips.length < 10) return flip();
+          setCurrentFlipSmall(null);
+          setIsFlippingSmall(false);
+          if (flips.length === 10) {
+            setRevealedSections(prev => ({ ...prev, partB: true, mathExplanation: true }));
+          }
+        }, completeAll ? 300 : 800);
+      }, completeAll ? 200 : 400);
+    };
+    flip();
   };
-  
-  // Run large sample simulation
-  const runLargeSample = async () => {
-    if (isFlippingLarge) return;
-    
+
+  const runLargeSample = () => {
+    if (isFlippingLarge || hasRunLargeSample) return;
     setIsFlippingLarge(true);
-    setLargeSampleFlips([]);
-    
-    // Simulate 100 flips with animation
-    const flips = [];
-    for (let i = 0; i < 100; i++) {
-      flips.push(Math.random() < 0.5 ? 1 : 0);
-    }
-    
-    // Animate the results gradually
-    for (let i = 0; i <= 100; i += 5) {
-      setLargeSampleFlips(flips.slice(0, i));
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    
-    setLargeSampleFlips(flips);
-    setIsFlippingLarge(false);
-    setHasRunLargeSample(true);
-    setRevealedSections(prev => ({ ...prev, partC: true }));
-    setShowPValueExplorer(true);
+    const flips = Array.from({ length: 100 }, () => Math.random() < 0.5 ? 1 : 0);
+    const reveal = count => {
+      setLargeSampleFlips(flips.slice(0, count));
+      if (count < 100) {
+        timer.current = setTimeout(() => reveal(count + 5), 50);
+        return;
+      }
+      setIsFlippingLarge(false);
+      setHasRunLargeSample(true);
+      setRevealedSections(prev => ({ ...prev, partC: true }));
+      setShowPValueExplorer(true);
+    };
+    reveal(0);
   };
-  
+
   // Reset the entire component
   const reset = () => {
+    clearTimeout(timer.current);
     setSmallSampleFlips([]);
     setLargeSampleFlips([]);
     setCurrentFlipSmall(null);
@@ -169,491 +208,23 @@ export default function HypothesisTestingFundamentals() {
     });
   };
   
-  // Calculate statistics
-  const smallStats = {
-    n: smallSampleFlips.length,
-    heads: smallSampleFlips.filter(f => f === 1).length,
-    proportion: smallSampleFlips.length > 0 ? smallSampleFlips.filter(f => f === 1).length / smallSampleFlips.length : 0.5,
-    pValue: smallSampleFlips.length > 0 ? calculatePValue(smallSampleFlips.length, smallSampleFlips.filter(f => f === 1).length) : 1
+  const sampleStats = (flips, plannedSize) => {
+    const n = flips.length;
+    const heads = flips.filter(Boolean).length;
+    return {
+      n, heads,
+      proportion: n ? heads / n : null,
+      pValue: n === plannedSize ? calculatePValue(n, heads) : null,
+    };
   };
-  
-  const largeStats = {
-    n: largeSampleFlips.length,
-    heads: largeSampleFlips.filter(f => f === 1).length,
-    proportion: largeSampleFlips.length > 0 ? largeSampleFlips.filter(f => f === 1).length / largeSampleFlips.length : 0.5,
-    pValue: largeSampleFlips.length > 0 ? calculatePValue(largeSampleFlips.length, largeSampleFlips.filter(f => f === 1).length) : 1
-  };
-  
-  // Update small sample distribution
-  useEffect(() => {
-    if (!smallDistRef.current) return;
-    
-    const svg = d3.select(smallDistRef.current);
-    svg.selectAll("*").remove();
-    
-    const width = 800;
-    const height = 400;
-    const margin = { top: 30, right: 40, bottom: 70, left: 70 };
-    const innerWidth = width - margin.left - margin.right;
-    const innerHeight = height - margin.top - margin.bottom;
-    
-    svg.attr("viewBox", `0 0 ${width} ${height}`);
-    
-    const g = svg.append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-    
-    // Calculate binomial distribution for n=10, p=0.5
-    const data = [];
-    for (let k = 0; k <= 10; k++) {
-      data.push({
-        k: k,
-        probability: binomialProbability(10, k, 0.5)
-      });
-    }
-    
-    // Scales
-    const xScale = d3.scaleBand()
-      .domain(data.map(d => d.k))
-      .range([0, innerWidth])
-      .padding(0.1);
-    
-    const yScale = d3.scaleLinear()
-      .domain([0, d3.max(data, d => d.probability) * 1.1])
-      .range([innerHeight, 0]);
-    
-    // Draw bars with improved colors
-    const bars = g.selectAll(".bar")
-      .data(data)
-      .enter()
-      .append("rect")
-      .attr("class", "bar")
-      .attr("x", d => xScale(d.k))
-      .attr("y", innerHeight)
-      .attr("width", xScale.bandwidth())
-      .attr("height", 0)
-      .attr("rx", 3)
-      .attr("fill", d => {
-        if (smallSampleFlips.length === 10 && d.k === smallStats.heads) {
-          return "#10b981"; // Green for observed
-        }
-        return d.k <= smallStats.heads ? "#10b981" : "#6b7280";
-      })
-      .attr("opacity", d => {
-        if (smallSampleFlips.length === 10 && d.k === smallStats.heads) {
-          return 1;
-        }
-        return d.k <= smallStats.heads ? 0.6 : 0.3;
-      });
-    
-    // Animate bars
-    bars.transition()
-      .duration(500)
-      .delay((d, i) => i * 50)
-      .attr("y", d => yScale(d.probability))
-      .attr("height", d => innerHeight - yScale(d.probability));
-    
-    // Add probability labels
-    g.selectAll(".prob-label")
-      .data(data)
-      .enter()
-      .append("text")
-      .attr("class", "prob-label")
-      .attr("x", d => xScale(d.k) + xScale.bandwidth() / 2)
-      .attr("y", d => yScale(d.probability) - 8)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "12px")
-      .attr("font-weight", "600")
-      .attr("opacity", 0)
-      .text(d => (d.probability * 100).toFixed(1) + "%")
-      .transition()
-      .duration(500)
-      .delay((d, i) => i * 50 + 200)
-      .attr("opacity", 1);
-    
-    // Add expected value line
-    const expectedValue = 5;
-    g.append("line")
-      .attr("x1", xScale(expectedValue) + xScale.bandwidth() / 2)
-      .attr("x2", xScale(expectedValue) + xScale.bandwidth() / 2)
-      .attr("y1", 0)
-      .attr("y2", innerHeight)
-      .attr("stroke", "#eab308")
-      .attr("stroke-width", 2)
-      .attr("stroke-dasharray", "4,4")
-      .attr("opacity", 0)
-      .transition()
-      .duration(500)
-      .delay(600)
-      .attr("opacity", 1);
-    
-    // Add expected value label with LaTeX
-    const expectedLabel = g.append("foreignObject")
-      .attr("x", xScale(expectedValue) + xScale.bandwidth() / 2 - 30)
-      .attr("y", -20)
-      .attr("width", 60)
-      .attr("height", 20);
-    
-    expectedLabel.append("xhtml:div")
-      .style("text-align", "center")
-      .style("color", "#eab308")
-      .style("font-size", "12px")
-      .style("font-weight", "bold")
-      .html(`<span>\\(E[X] = 5\\)</span>`);
-    
-    // Axes
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    g.append("g")
-      .call(d3.axisLeft(yScale).tickFormat(d => (d * 100).toFixed(0) + "%"))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Labels
-    g.append("text")
-      .attr("transform", `translate(${innerWidth / 2}, ${innerHeight + 50})`)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Number of Heads");
-    
-    g.append("text")
-      .attr("transform", "rotate(-90)")
-      .attr("y", -50)
-      .attr("x", -innerHeight / 2)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Probability (PMF)");
-    
-    // Add p-value annotation with animation
-    if (smallSampleFlips.length === 10) {
-      // Shade p-value region
-      g.selectAll(".p-value-bar")
-        .data(data.filter(d => d.k <= smallStats.heads))
-        .enter()
-        .append("rect")
-        .attr("class", "p-value-bar")
-        .attr("x", d => xScale(d.k))
-        .attr("y", 0)
-        .attr("width", xScale.bandwidth())
-        .attr("height", innerHeight)
-        .attr("fill", "#10b981")
-        .attr("opacity", 0)
-        .transition()
-        .duration(500)
-        .delay(800)
-        .attr("opacity", 0.1);
-      
-      const pValueText = g.append("text")
-        .attr("x", innerWidth / 2)
-        .attr("y", -10)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#10b981")
-        .attr("font-size", "18px")
-        .attr("font-weight", "bold")
-        .attr("opacity", 0)
-        .text(`p-value = ${(smallStats.pValue * 100).toFixed(1)}%`)
-        .transition()
-        .duration(500)
-        .delay(1000)
-        .attr("opacity", 1);
-    }
-    
-  }, [smallSampleFlips]);
-  
-  // Update large sample distribution
-  useEffect(() => {
-    if (!largeDistRef.current || largeSampleFlips.length === 0) return;
-    
-    const svg = d3.select(largeDistRef.current);
-    svg.selectAll("*").remove();
-    
-    const width = 800;
-    const height = 400;
-    const margin = { top: 30, right: 40, bottom: 70, left: 70 };
-    const innerWidth = width - margin.left - margin.right;
-    const innerHeight = height - margin.top - margin.bottom;
-    
-    svg.attr("viewBox", `0 0 ${width} ${height}`);
-    
-    const g = svg.append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-    
-    // Calculate binomial distribution for n=100, p=0.5
-    const data = [];
-    for (let k = 30; k <= 70; k++) {
-      data.push({
-        k: k,
-        probability: binomialProbability(100, k, 0.5)
-      });
-    }
-    
-    // Scales
-    const xScale = d3.scaleLinear()
-      .domain([30, 70])
-      .range([0, innerWidth]);
-    
-    const yScale = d3.scaleLinear()
-      .domain([0, d3.max(data, d => d.probability) * 1.1])
-      .range([innerHeight, 0]);
-    
-    // Draw bars
-    const barWidth = innerWidth / data.length;
-    g.selectAll(".bar")
-      .data(data)
-      .enter()
-      .append("rect")
-      .attr("class", "bar")
-      .attr("x", d => xScale(d.k) - barWidth/2)
-      .attr("y", d => yScale(d.probability))
-      .attr("width", barWidth)
-      .attr("height", d => innerHeight - yScale(d.probability))
-      .attr("fill", d => {
-        if (d.k === largeStats.heads) {
-          return "#10b981";
-        }
-        return d.k <= largeStats.heads ? "#10b981" : "#6b7280";
-      })
-      .attr("opacity", d => {
-        if (d.k === largeStats.heads) {
-          return 1;
-        }
-        return d.k <= largeStats.heads ? 0.6 : 0.3;
-      });
-    
-    // Add normal approximation curve
-    const mean = 50;
-    const sd = Math.sqrt(25); // sqrt(n*p*(1-p))
-    
-    const curveData = [];
-    for (let x = 30; x <= 70; x += 0.5) {
-      curveData.push({
-        x: x,
-        y: normalApproximation(x, mean, sd)
-      });
-    }
-    
-    const line = d3.line()
-      .x(d => xScale(d.x))
-      .y(d => yScale(d.y))
-      .curve(d3.curveMonotoneX);
-    
-    g.append("path")
-      .datum(curveData)
-      .attr("fill", "none")
-      .attr("stroke", "#eab308")
-      .attr("stroke-width", 3)
-      .attr("d", line)
-      .attr("opacity", 0.8);
-    
-    // Axes
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    g.append("g")
-      .call(d3.axisLeft(yScale).tickFormat(d => (d * 100).toFixed(1) + "%"))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Labels
-    g.append("text")
-      .attr("transform", `translate(${innerWidth / 2}, ${innerHeight + 50})`)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Number of Heads");
-    
-    g.append("text")
-      .attr("transform", "rotate(-90)")
-      .attr("y", -50)
-      .attr("x", -innerHeight / 2)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Probability / Density");
-    
-    // Add p-value annotation
-    const pValueText = g.append("text")
-      .attr("x", innerWidth / 2)
-      .attr("y", -10)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#10b981")
-      .attr("font-size", "18px")
-      .attr("font-weight", "bold")
-      .text(`p-value = ${(largeStats.pValue * 100).toFixed(1)}%`);
-    
-  }, [largeSampleFlips]);
-  
-  // Update p-value explorer
-  useEffect(() => {
-    if (!pValueRef.current || !showPValueExplorer) return;
-    
-    const svg = d3.select(pValueRef.current);
-    svg.selectAll("*").remove();
-    
-    const width = 800;
-    const height = 400;
-    const margin = { top: 30, right: 40, bottom: 70, left: 70 };
-    const innerWidth = width - margin.left - margin.right;
-    const innerHeight = height - margin.top - margin.bottom;
-    
-    svg.attr("viewBox", `0 0 ${width} ${height}`);
-    
-    const g = svg.append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-    
-    // Calculate binomial distribution
-    const data = [];
-    for (let k = 30; k <= 70; k++) {
-      data.push({
-        k: k,
-        probability: binomialProbability(100, k, 0.5)
-      });
-    }
-    
-    // Scales
-    const xScale = d3.scaleLinear()
-      .domain([30, 70])
-      .range([0, innerWidth]);
-    
-    const yScale = d3.scaleLinear()
-      .domain([0, d3.max(data, d => d.probability) * 1.1])
-      .range([innerHeight, 0]);
-    
-    // Draw bars
-    const barWidth = innerWidth / data.length;
-    g.selectAll(".bar")
-      .data(data)
-      .enter()
-      .append("rect")
-      .attr("class", "bar")
-      .attr("x", d => xScale(d.k) - barWidth/2)
-      .attr("y", d => yScale(d.probability))
-      .attr("width", barWidth)
-      .attr("height", d => innerHeight - yScale(d.probability))
-      .attr("fill", d => d.k <= explorerHeads ? "#10b981" : "#6b7280")
-      .attr("opacity", d => d.k <= explorerHeads ? 0.8 : 0.3);
-    
-    // Add normal curve
-    const mean = 50;
-    const sd = Math.sqrt(25);
-    
-    const curveData = [];
-    for (let x = 30; x <= 70; x += 0.5) {
-      curveData.push({
-        x: x,
-        y: normalApproximation(x, mean, sd)
-      });
-    }
-    
-    const line = d3.line()
-      .x(d => xScale(d.x))
-      .y(d => yScale(d.y))
-      .curve(d3.curveMonotoneX);
-    
-    g.append("path")
-      .datum(curveData)
-      .attr("fill", "none")
-      .attr("stroke", "#eab308")
-      .attr("stroke-width", 3)
-      .attr("d", line);
-    
-    // Shade p-value area
-    const areaData = curveData.filter(d => d.x <= explorerHeads);
-    const area = d3.area()
-      .x(d => xScale(d.x))
-      .y0(innerHeight)
-      .y1(d => yScale(d.y))
-      .curve(d3.curveMonotoneX);
-    
-    g.append("path")
-      .datum(areaData)
-      .attr("fill", "#10b981")
-      .attr("opacity", 0.2)
-      .attr("d", area);
-    
-    // Vertical line at observed value
-    g.append("line")
-      .attr("x1", xScale(explorerHeads))
-      .attr("x2", xScale(explorerHeads))
-      .attr("y1", 0)
-      .attr("y2", innerHeight)
-      .attr("stroke", "#ef4444")
-      .attr("stroke-width", 3)
-      .attr("stroke-dasharray", "4,4");
-    
-    // Axes
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    g.append("g")
-      .call(d3.axisLeft(yScale).tickFormat(d => (d * 100).toFixed(1) + "%"))
-      .attr("color", "#9ca3af")
-      .style("font-size", "14px")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Labels
-    g.append("text")
-      .attr("transform", `translate(${innerWidth / 2}, ${innerHeight + 50})`)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Number of Heads");
-    
-    g.append("text")
-      .attr("transform", "rotate(-90)")
-      .attr("y", -50)
-      .attr("x", -innerHeight / 2)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#e5e7eb")
-      .attr("font-size", "16px")
-      .attr("font-weight", "600")
-      .text("Probability / Density");
-    
-    // p-value label
-    const pValue = calculatePValue(100, explorerHeads);
-    g.append("text")
-      .attr("x", xScale(explorerHeads))
-      .attr("y", -10)
-      .attr("text-anchor", "middle")
-      .attr("fill", "#ef4444")
-      .attr("font-size", "18px")
-      .attr("font-weight", "bold")
-      .text(`p-value = ${(pValue * 100).toFixed(1)}%`);
-    
-  }, [explorerHeads, showPValueExplorer]);
-  
+  const smallStats = sampleStats(smallSampleFlips, 10);
+  const largeStats = sampleStats(largeSampleFlips, 100);
+  const explorerPValue = showPValueExplorer ? calculatePValue(100, explorerHeads) : null;
+
   return (
     <>
-      <Chapter6ReferenceSheet mode="floating" />
       <VisualizationContainer
+      className="!p-3 sm:!p-5 [&_.grid>*]:min-w-0 [&_figure]:m-0"
       title="Hypothesis Testing Fundamentals"
       description="Explore how sample size affects evidence strength in hypothesis testing"
     >
@@ -685,8 +256,8 @@ export default function HypothesisTestingFundamentals() {
             />
             <SemanticGradientCard
               title="2. Statistical Evidence"
-              description="Quantify evidence against the null"
-              formula={`\\[\\text{p-value} = P(\\text{statistic as or more extreme than observed} \\mid H_0)\\]`}
+              description="For a lower-tail test, count outcomes at or below the observed value"
+              formula={"\\[P(X \\le x \\mid H_0)\\]"}
               note="Interpret p-values correctly without common misconceptions"
               theme="teal"
             />
@@ -700,7 +271,7 @@ export default function HypothesisTestingFundamentals() {
             <SemanticGradientCard
               title="4. Decision Framework"
               description="Make statistical decisions systematically"
-              formula={`\\[\\text{Reject } H_0 \\text{ if p} < \\alpha\\]`}
+              formula={`\\[\\text{Reject } H_0 \\text{ if p} \\le \\alpha\\]`}
               note="Balance Type I and Type II error risks"
               theme="green"
             />
@@ -714,16 +285,16 @@ export default function HypothesisTestingFundamentals() {
             <div className="bg-gradient-to-br from-purple-900/20 to-purple-800/20 rounded-xl p-6 border border-purple-700/30">
               <h3 className="text-lg font-bold text-purple-300 mb-4">What is Hypothesis Testing?</h3>
               <p className="text-sm text-gray-300 mb-4">
-                Hypothesis testing is a systematic method for making decisions based on data when facing uncertainty. It's a formal 
-                framework that helps us determine whether observed patterns in data are due to chance or represent real effects.
+                A hypothesis test compares an observed result with the variation we would expect under a specified model.
               </p>
               
               <div className="bg-purple-900/30 rounded-lg p-4 mb-4">
-                <h4 className="text-sm font-semibold text-purple-200 mb-2">The Core Principle: Proof by Contradiction</h4>
+                <h4 className="text-sm font-semibold text-purple-200 mb-2">How to make a decision</h4>
                 <p className="text-xs text-gray-300 leading-relaxed">
-                  Hypothesis testing works like a mathematical proof by contradiction. We start by assuming the opposite of what 
-                  we want to prove (the null hypothesis), then see if our data would be extremely surprising under that assumption. 
-                  If the data would be very unlikely (p-value &lt; 0.05), we reject our initial assumption.
+                  Before collecting data, choose the hypotheses, sample size, test statistic and significance level α.
+                  The p-value is the probability, under the null model, of a test statistic at least as extreme as the
+                  one observed in the direction specified by the alternative. Reject the null if the p-value is at most α.
+                  This decision can be wrong even when the test is carried out correctly.
                 </p>
               </div>
               <div className="grid md:grid-cols-2 gap-4">
@@ -757,18 +328,16 @@ export default function HypothesisTestingFundamentals() {
                 <div>
                   <h4 className="text-sm font-semibold text-teal-200 mb-2">Why Start with the Null?</h4>
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    We always start by assuming "nothing special is happening" (the null hypothesis). This gives us a baseline 
-                    to calculate probabilities. We can compute exactly how surprising our data would be if the null were true, 
-                    but we can't easily compute the probability under "something is happening" without being more specific.
+                    The null hypothesis specifies a baseline. For a fair coin, each independent flip has a 50% chance of heads.
+                    We can use that model to calculate how often we would see unusually few heads.
                   </p>
                 </div>
                 
                 <div>
                   <h4 className="text-sm font-semibold text-teal-200 mb-2">What Does "Evidence" Mean?</h4>
                   <p className="text-xs text-gray-300 leading-relaxed">
-                    Evidence against the null hypothesis means observing data that would be unlikely if the null were true. 
-                    The p-value quantifies this: it's the probability of seeing data at least as extreme as what we observed, 
-                    assuming the null hypothesis is correct. <span className="font-semibold text-teal-300">Lower p-value = stronger evidence.</span>
+                    If the alternative predicts fewer heads, we count all results with as few heads as we saw or fewer.
+                    A smaller p-value means the result is harder to explain under the fair-coin model.
                   </p>
                 </div>
                 
@@ -777,8 +346,8 @@ export default function HypothesisTestingFundamentals() {
                     <span className="font-semibold">Key Insight:</span> We never "prove" the null hypothesis is true. We either:
                   </p>
                   <ul className="text-xs text-gray-300 mt-2 ml-4 space-y-1">
-                    <li>• Find sufficient evidence to reject it (p &lt; 0.05), OR</li>
-                    <li>• Fail to find sufficient evidence (p ≥ 0.05) - but this doesn't mean it's true!</li>
+                    <li>• Reject it when the p-value is at most α.</li>
+                    <li>• Fail to reject it when the p-value exceeds α.</li>
                   </ul>
                 </div>
               </div>
@@ -788,21 +357,21 @@ export default function HypothesisTestingFundamentals() {
             <div className="bg-gradient-to-br from-yellow-900/20 to-yellow-800/20 rounded-xl p-6 border border-yellow-700/30">
               <h3 className="text-lg font-bold text-yellow-300 mb-3">Why This Matters</h3>
               <p className="text-sm text-gray-300 mb-3">
-                Hypothesis testing helps us distinguish between:
+                A test helps us weigh two possible explanations for a result.
               </p>
               <div className="grid md:grid-cols-2 gap-3">
                 <div className="flex items-start gap-2">
                   <span className="text-yellow-400 mt-1">•</span>
                   <div>
                     <p className="text-sm font-semibold text-yellow-200">Random variation</p>
-                    <p className="text-xs text-gray-400">"This happened by chance"</p>
+                    <p className="text-xs text-gray-400">How much variation would we expect under the null?</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-2">
                   <span className="text-yellow-400 mt-1">•</span>
                   <div>
                     <p className="text-sm font-semibold text-yellow-200">Real effects</p>
-                    <p className="text-xs text-gray-400">"Something systematic is happening"</p>
+                    <p className="text-xs text-gray-400">Does the result support the proposed alternative?</p>
                   </div>
                 </div>
               </div>
@@ -815,8 +384,8 @@ export default function HypothesisTestingFundamentals() {
             <div className="text-center space-y-4">
               <h3 className="text-xl font-bold text-white">Our Example: The Coin Fairness Test</h3>
               <p className="text-gray-300 max-w-3xl mx-auto text-sm">
-                Person A claims they have a fair coin (50% heads), but Person B is suspicious that 
-                it's biased against heads. Let's use hypothesis testing to evaluate this claim scientifically.
+                Could the coin be biased against heads? We plan two separate tests, one with 10 independent flips and one with 100.
+                For each test we choose a 5% significance level before flipping.
               </p>
               <div className="bg-gradient-to-br from-gray-800/80 to-gray-900/80 rounded-xl p-6 max-w-2xl mx-auto border border-gray-700">
                 <div className="space-y-4">
@@ -828,7 +397,7 @@ export default function HypothesisTestingFundamentals() {
                         <span className="ml-2 font-semibold">Null Hypothesis:</span>
                         <span className="ml-2">The coin is fair (<span dangerouslySetInnerHTML={{ __html: `\\(p = 0.5\\)` }} />)</span>
                       </p>
-                      <p className="text-xs text-gray-500 mt-1 ml-12">This is what we assume until proven otherwise</p>
+                      <p className="text-xs text-gray-500 mt-1 ml-12">We use this model to calculate the p-value.</p>
                     </div>
                     <div className="bg-gray-900/50 rounded-lg p-3">
                       <p className="text-sm text-gray-300">
@@ -836,7 +405,7 @@ export default function HypothesisTestingFundamentals() {
                         <span className="ml-2 font-semibold">Alternative Hypothesis:</span>
                         <span className="ml-2">The coin is biased against heads (<span dangerouslySetInnerHTML={{ __html: `\\(p < 0.5\\)` }} />)</span>
                       </p>
-                      <p className="text-xs text-gray-500 mt-1 ml-12">This is what we're trying to find evidence for</p>
+                      <p className="text-xs text-gray-500 mt-1 ml-12">Only unusually low counts of heads support this alternative.</p>
                     </div>
                   </div>
                   <div className="text-xs text-gray-400 bg-blue-900/20 rounded-lg p-3 mt-4">
@@ -860,7 +429,7 @@ export default function HypothesisTestingFundamentals() {
                   <div className="bg-indigo-900/30 rounded-lg p-4">
                     <h4 className="text-sm font-semibold text-indigo-200 mb-2">Small Samples (n = 10)</h4>
                     <ul className="text-xs text-gray-300 space-y-1">
-                      <li>• More variability expected by chance</li>
+                      <li>• More variability in the proportion of heads</li>
                       <li>• Need extreme results for significance</li>
                       <li>• Example: 3/10 heads (30%) → p ≈ 0.17 (not significant)</li>
                       <li>• Hard to detect real effects</li>
@@ -870,9 +439,9 @@ export default function HypothesisTestingFundamentals() {
                   <div className="bg-indigo-900/30 rounded-lg p-4">
                     <h4 className="text-sm font-semibold text-indigo-200 mb-2">Large Samples (n = 100)</h4>
                     <ul className="text-xs text-gray-300 space-y-1">
-                      <li>• Less variability expected by chance</li>
+                      <li>• Less variability in the proportion of heads</li>
                       <li>• Small deviations can be significant</li>
-                      <li>• Example: 30/100 heads (30%) → p &lt; 0.001 (highly significant!)</li>
+                      <li>• Example: 30/100 heads (30%) → p &lt; 0.001 (significant at 5%)</li>
                       <li>• Can detect subtle effects</li>
                     </ul>
                   </div>
@@ -880,8 +449,7 @@ export default function HypothesisTestingFundamentals() {
                 
                 <div className="bg-indigo-900/40 rounded-lg p-3">
                   <p className="text-xs text-indigo-300">
-                    <span className="font-semibold">Interactive Demo Below:</span> You'll see this principle in action by testing 
-                    the same coin with different sample sizes. Watch how the evidence strength changes dramatically!
+                    Both simulations use a fair coin. A rejection in either run is an example of a Type I error.
                   </p>
                 </div>
               </div>
@@ -934,13 +502,13 @@ export default function HypothesisTestingFundamentals() {
                   </div>
                   
                   {/* Flip buttons */}
-                  <div className="flex gap-3">
+                  <div className="flex flex-wrap gap-3">
                     <Button
-                      onClick={flipSmallSample}
+                      onClick={() => flipSmallSample(false)}
                       disabled={isFlippingSmall || smallSampleFlips.length >= 10}
                       size="lg"
                       className={cn(
-                        "flex-1 bg-gradient-to-r from-green-500 to-green-600",
+                        "flex-auto min-w-0 h-auto px-3 py-3 whitespace-normal bg-gradient-to-r from-green-500 to-green-600",
                         "hover:from-green-600 hover:to-green-700",
                         "disabled:from-gray-600 disabled:to-gray-700",
                         "text-white font-bold shadow-lg",
@@ -955,12 +523,12 @@ export default function HypothesisTestingFundamentals() {
                       </span>
                     </Button>
                     <Button
-                      onClick={autoFlipSmall}
+                      onClick={() => flipSmallSample(true)}
                       disabled={isFlippingSmall || smallSampleFlips.length >= 10}
                       size="lg"
                       variant="secondary"
                       className={cn(
-                        "flex-1",
+                        "flex-auto min-w-0 h-auto px-3 py-3 whitespace-normal",
                         "transform transition-all duration-200 hover:scale-105"
                       )}
                     >
@@ -975,9 +543,9 @@ export default function HypothesisTestingFundamentals() {
                   
                   {/* Progress */}
                   <div className="mt-6">
-                    <div className="flex justify-between text-sm text-gray-400 mb-2">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-sm text-gray-400 mb-2">
                       <span>Flips: {smallSampleFlips.length}/10</span>
-                      <span>Heads: {smallStats.heads} ({(smallStats.proportion * 100).toFixed(0)}%)</span>
+                      <span>Heads: {smallStats.heads}{smallStats.n > 0 && " (" + (smallStats.proportion * 100).toFixed(0) + "%)"}</span>
                     </div>
                     <div className="w-full bg-gray-700 rounded-full h-3 overflow-hidden">
                       <div 
@@ -1016,24 +584,24 @@ export default function HypothesisTestingFundamentals() {
                 <div className="bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-xl p-6 border border-gray-700">
                   <h4 className="text-base font-bold text-gray-200 mb-4">Live Statistics</h4>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                       <span className="text-gray-400">Sample Size:</span>
                       <span className="font-mono text-white text-base">{smallStats.n}</span>
                     </div>
-                    <div className="flex justify-between text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                       <span className="text-gray-400">Heads Count:</span>
                       <span className="font-mono text-white text-base">{smallStats.heads}</span>
                     </div>
-                    <div className="flex justify-between text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                       <span className="text-gray-400">Proportion:</span>
-                      <span className="font-mono text-white text-base">{(smallStats.proportion * 100).toFixed(1)}%</span>
+                      <span className="font-mono text-white text-base">{smallStats.n ? (smallStats.proportion * 100).toFixed(1) + "%" : "—"}</span>
                     </div>
-                    {smallSampleFlips.length > 0 && (
+                    {smallStats.pValue !== null && (
                       <div className="pt-3 mt-3 border-t border-gray-700">
-                        <div className="flex justify-between text-sm">
+                        <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                           <span className="text-gray-400">p-value:</span>
                           <span className="font-mono text-lg font-bold text-green-400">
-                            {(smallStats.pValue * 100).toFixed(1)}%
+                            {formatPValue(smallStats.pValue, smallStats.heads === 10)}
                           </span>
                         </div>
                       </div>
@@ -1045,10 +613,10 @@ export default function HypothesisTestingFundamentals() {
                   <div className="bg-gradient-to-br from-yellow-900/20 to-yellow-800/20 border border-yellow-700/30 rounded-xl p-4">
                     <p className="text-sm text-yellow-300">
                       <span className="font-bold">Initial Result:</span> With {smallStats.heads} heads in 10 flips, 
-                      the p-value is {(smallStats.pValue * 100).toFixed(1)}%. 
-                      {smallStats.pValue > 0.05 ? 
-                        " This is not strong evidence against the fair coin hypothesis." :
-                        " This suggests some evidence against the fair coin hypothesis."}
+                      the p-value is {formatPValue(smallStats.pValue, smallStats.heads === 10)}.
+                      {smallStats.pValue <= 0.05 ?
+                        " We reject the fair-coin hypothesis at the 5% level." :
+                        " We fail to reject the fair-coin hypothesis at the 5% level."}
                     </p>
                   </div>
                 )}
@@ -1056,13 +624,13 @@ export default function HypothesisTestingFundamentals() {
             </div>
             
             {/* Full-width Distribution Chart */}
-            <GraphContainer height={450}>
-              <svg ref={smallDistRef} className="w-full h-full" />
+            <GraphContainer height="auto">
+              <CoinDistribution n={10} heads={smallStats.pValue === null ? null : smallStats.heads} />
             </GraphContainer>
             
             {/* Mathematical Explanation */}
             {revealedSections.mathExplanation && smallSampleFlips.length === 10 && (
-              <div className="bg-gradient-to-br from-blue-900/20 to-blue-800/20 border border-blue-700/30 rounded-xl p-6 space-y-4">
+              <div className="bg-gradient-to-br from-blue-900/20 to-blue-800/20 border border-blue-700/30 rounded-xl p-3 sm:p-6 space-y-4">
                 <h4 className="text-base font-bold text-blue-300 mb-4">Understanding the p-value Calculation</h4>
                 
                 <div className="grid md:grid-cols-2 gap-6">
@@ -1072,7 +640,7 @@ export default function HypothesisTestingFundamentals() {
                       because coin flips are independent Bernoulli trials.
                     </p>
                     <div className="bg-gray-800/50 rounded-lg p-3">
-                      <div className="font-mono text-sm text-white" dangerouslySetInnerHTML={{ __html: `\\[P(X = k) = \\binom{n}{k} \\times p^k \\times (1-p)^{n-k}\\]` }} />
+                      <div role="region" aria-label="Probability of exactly k heads" tabIndex={0} className="overflow-x-auto font-mono text-sm text-white" dangerouslySetInnerHTML={{ __html: `\\[P(X = k) = \\binom{n}{k} \\times p^k \\times (1-p)^{n-k}\\]` }} />
                     </div>
                   </div>
                   
@@ -1081,7 +649,7 @@ export default function HypothesisTestingFundamentals() {
                       <span className="font-semibold text-blue-400">Step 2:</span> Under <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> (fair coin), <span dangerouslySetInnerHTML={{ __html: `\\(p = 0.5\\)` }} />
                     </p>
                     <div className="bg-gray-800/50 rounded-lg p-3">
-                      <div className="font-mono text-sm text-white" dangerouslySetInnerHTML={{ __html: `\\[P(X = ${smallStats.heads} | H_0) = \\binom{10}{${smallStats.heads}} \\times 0.5^{10}\\]` }} />
+                      <div role="region" aria-label="Probability of the observed count" tabIndex={0} className="overflow-x-auto font-mono text-sm text-white" dangerouslySetInnerHTML={{ __html: `\\[P(X = ${smallStats.heads} | H_0) = \\binom{10}{${smallStats.heads}} \\times 0.5^{10}\\]` }} />
                     </div>
                   </div>
                 </div>
@@ -1092,14 +660,14 @@ export default function HypothesisTestingFundamentals() {
                     of observing {smallStats.heads} or fewer heads if <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> is true:
                   </p>
                   <div className="bg-gray-800/50 rounded-lg p-4">
-                    <div className="font-mono text-sm text-white mb-2" dangerouslySetInnerHTML={{ __html: `\\[\\text{p-value} = P(X \\leq ${smallStats.heads} | H_0) = \\sum_{i=0}^{${smallStats.heads}} P(X = i)\\]` }} />
+                    <div role="region" aria-label="Sum of lower-tail probabilities" tabIndex={0} className="overflow-x-auto font-mono text-sm text-white" dangerouslySetInnerHTML={{ __html: `\\[\\text{p-value} = P(X \\leq ${smallStats.heads} | H_0) = \\sum_{i=0}^{${smallStats.heads}} P(X = i)\\]` }} />
                     <p className="font-mono text-xs text-gray-400">
                       = {Array.from({length: smallStats.heads + 1}, (_, i) => 
                         `P(X=${i})`
                       ).join(' + ')}
                     </p>
                     <p className="font-mono text-sm text-green-400 mt-2">
-                      = {(smallStats.pValue * 100).toFixed(2)}%
+                      = {formatPValue(smallStats.pValue, smallStats.heads === 10)}
                     </p>
                   </div>
                 </div>
@@ -1117,7 +685,7 @@ export default function HypothesisTestingFundamentals() {
             <div className="space-y-6">
               <div className="text-center">
                 <p className="text-gray-300 mb-6 text-sm">
-                  What if we flip the same coin 100 times and get the same proportion of heads?
+                  Take a fresh sample of 100 flips. How does its proportion of heads compare with your first sample?
                 </p>
                 <Button
                   onClick={runLargeSample}
@@ -1127,7 +695,7 @@ export default function HypothesisTestingFundamentals() {
                     "bg-gradient-to-r from-blue-500 to-blue-600",
                     "hover:from-blue-600 hover:to-blue-700",
                     "disabled:from-gray-600 disabled:to-gray-700",
-                    "text-white font-bold shadow-lg px-8 py-4",
+                    "text-white font-bold shadow-lg max-w-full h-auto whitespace-normal px-3 sm:px-8 py-4",
                     "transform transition-all duration-200 hover:scale-105"
                   )}
                 >
@@ -1140,7 +708,8 @@ export default function HypothesisTestingFundamentals() {
                 </Button>
               </div>
               
-              {largeSampleFlips.length > 0 && (
+              {isFlippingLarge && <p className="text-center text-sm text-gray-300">Flips: {largeStats.n}/100</p>}
+              {largeStats.pValue !== null && (
                 <>
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Statistics */}
@@ -1148,23 +717,23 @@ export default function HypothesisTestingFundamentals() {
                       <div className="bg-gradient-to-br from-gray-800/50 to-gray-900/50 rounded-xl p-6 border border-gray-700">
                         <h4 className="text-base font-bold text-gray-200 mb-4">Results</h4>
                         <div className="space-y-3">
-                          <div className="flex justify-between text-sm">
+                          <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                             <span className="text-gray-400">Sample Size:</span>
                             <span className="font-mono text-white text-base">{largeStats.n}</span>
                           </div>
-                          <div className="flex justify-between text-sm">
+                          <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                             <span className="text-gray-400">Heads Count:</span>
                             <span className="font-mono text-white text-base">{largeStats.heads}</span>
                           </div>
-                          <div className="flex justify-between text-sm">
+                          <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                             <span className="text-gray-400">Proportion:</span>
                             <span className="font-mono text-white text-base">{(largeStats.proportion * 100).toFixed(1)}%</span>
                           </div>
                           <div className="pt-3 mt-3 border-t border-gray-700">
-                            <div className="flex justify-between text-sm">
+                            <div className="flex flex-wrap justify-between gap-x-2 text-sm">
                               <span className="text-gray-400">p-value:</span>
                               <span className="font-mono text-lg font-bold text-green-400">
-                                {(largeStats.pValue * 100).toFixed(1)}%
+                                {formatPValue(largeStats.pValue, largeStats.heads === 100)}
                               </span>
                             </div>
                           </div>
@@ -1175,19 +744,19 @@ export default function HypothesisTestingFundamentals() {
                     {/* Comparison */}
                     <div className="space-y-4">
                       <div className="bg-gradient-to-br from-purple-900/20 to-purple-800/20 rounded-xl p-6 border border-purple-700/30">
-                        <h4 className="text-base font-bold text-purple-300 mb-4">Sample Size Effect</h4>
+                        <h4 className="text-base font-bold text-purple-300 mb-4">Your two samples</h4>
                         <div className="space-y-3">
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-300">Small sample (n=10):</span>
-                            <span className="font-mono text-white">p = {(smallStats.pValue * 100).toFixed(1)}%</span>
+                          <div className="flex flex-wrap justify-between gap-x-2 text-sm">
+                            <span className="text-gray-300">{smallStats.heads}/10 heads</span>
+                            <span className="font-mono text-white">p-value: {formatPValue(smallStats.pValue, smallStats.heads === 10)}</span>
                           </div>
-                          <div className="flex justify-between text-sm">
-                            <span className="text-gray-300">Large sample (n=100):</span>
-                            <span className="font-mono text-white font-bold text-base">p = {(largeStats.pValue * 100).toFixed(1)}%</span>
+                          <div className="flex flex-wrap justify-between gap-x-2 text-sm">
+                            <span className="text-gray-300">{largeStats.heads}/100 heads</span>
+                            <span className="font-mono text-white font-bold text-base">p-value: {formatPValue(largeStats.pValue, largeStats.heads === 100)}</span>
                           </div>
                           <div className="pt-3 mt-3 border-t border-purple-700/30">
                             <p className="text-sm text-purple-200">
-                              The same proportion ({(largeStats.proportion * 100).toFixed(0)}%) gives very different p-values!
+                              {largeStats.pValue <= 0.05 ? "We reject" : "We fail to reject"} the fair-coin hypothesis at the 5% level for the 100 flips.
                             </p>
                           </div>
                         </div>
@@ -1196,30 +765,29 @@ export default function HypothesisTestingFundamentals() {
                   </div>
                   
                   {/* Full-width chart */}
-                  <GraphContainer height={450}>
-                    <svg ref={largeDistRef} className="w-full h-full" />
+                  <GraphContainer height="auto">
+                    <CoinDistribution n={100} heads={largeStats.heads} />
                   </GraphContainer>
                   
                   {/* Key Insight with enhanced explanation */}
                   <div className="bg-gradient-to-br from-blue-900/20 to-blue-800/20 border border-blue-700/30 rounded-xl p-6">
                     <h4 className="text-base font-bold text-blue-300 mb-3">Key Insight: The Power of Sample Size</h4>
                     <p className="text-sm text-gray-300 mb-3">
-                      The same proportion of heads ({(largeStats.proportion * 100).toFixed(0)}%) gives very different p-values:
+                      Your simulated proportions can differ. To isolate the effect of sample size, hold the proportion at 30% in both examples.
                     </p>
                     <div className="grid md:grid-cols-2 gap-4 mb-4">
                       <div className="bg-gray-800/50 rounded-lg p-3">
-                        <p className="text-xs text-gray-400">Small sample (n=10)</p>
-                        <p className="text-lg font-mono font-bold text-white">p = {(smallStats.pValue * 100).toFixed(1)}%</p>
+                        <p className="text-xs text-gray-400">3 heads in 10 flips</p>
+                        <p className="text-lg font-mono font-bold text-white">p ≈ {formatPValue(calculatePValue(10, 3))}</p>
                       </div>
                       <div className="bg-gray-800/50 rounded-lg p-3">
-                        <p className="text-xs text-gray-400">Large sample (n=100)</p>
-                        <p className="text-lg font-mono font-bold text-green-400">p = {(largeStats.pValue * 100).toFixed(1)}%</p>
+                        <p className="text-xs text-gray-400">30 heads in 100 flips</p>
+                        <p className="text-lg font-mono font-bold text-green-400">p ≈ {(calculatePValue(100, 30) * 100).toFixed(4)}%</p>
                       </div>
                     </div>
                     <p className="text-sm text-blue-200">
-                      <span className="font-semibold">Why?</span> With more data, we're more confident that observed patterns 
-                      aren't just random noise. Think of it like this: seeing 3 heads in 10 flips could easily be chance, 
-                      but seeing 30 heads in 100 flips is much less likely if the coin is truly fair.
+                      For a fair coin, the proportion of heads varies less across larger samples.
+                      Getting 30% heads or fewer is much rarer in 100 flips than in 10.
                     </p>
                   </div>
                 </>
@@ -1239,25 +807,25 @@ export default function HypothesisTestingFundamentals() {
                 Explore how the p-value changes as you observe different numbers of heads in 100 flips
               </p>
               
-              <GraphContainer height={500}>
-                <div className="px-8 pt-6">
-                  <ControlGroup label="Number of Heads (out of 100)">
+              <GraphContainer height="auto" className="space-y-4">
+                <div className="sm:px-8 sm:pt-6">
                     <RangeSlider
+                      label="Number of heads (out of 100)"
+                      showValue={false}
                       value={explorerHeads}
                       onChange={setExplorerHeads}
                       min={30}
                       max={70}
                       step={1}
-                      className="accent-red-500"
+                      className="flex-wrap accent-red-500 [&_input]:min-w-0 [&_input]:basis-full"
                     />
                     <div className="flex justify-between text-sm text-gray-400 mt-2">
                       <span>30</span>
                       <span className="font-mono text-white text-base">{explorerHeads}</span>
                       <span>70</span>
                     </div>
-                  </ControlGroup>
                 </div>
-                <svg ref={pValueRef} className="w-full h-full" />
+                <CoinDistribution n={100} heads={explorerHeads} explorer />
               </GraphContainer>
               
               {/* Enhanced p-value interpretation */}
@@ -1276,25 +844,13 @@ export default function HypothesisTestingFundamentals() {
                       With {explorerHeads} heads in 100 flips:
                     </p>
                     <p className="text-sm">
-                      <span className="text-gray-400">p-value = </span>
+                      <span className="text-gray-400">p-value: </span>
                       <span className="font-mono text-lg text-white font-bold">
-                        {(calculatePValue(100, explorerHeads) * 100).toFixed(2)}%
+                        {formatPValue(explorerPValue)}
                       </span>
                     </p>
                     <p className="text-sm font-semibold">
-                      <span className={cn(
-                        calculatePValue(100, explorerHeads) < 0.001 ? "text-red-400" :
-                        calculatePValue(100, explorerHeads) < 0.01 ? "text-orange-400" :
-                        calculatePValue(100, explorerHeads) < 0.05 ? "text-yellow-400" :
-                        calculatePValue(100, explorerHeads) < 0.10 ? "text-blue-400" :
-                        "text-gray-400"
-                      )}>
-                        {calculatePValue(100, explorerHeads) < 0.001 ? "Extremely strong" :
-                         calculatePValue(100, explorerHeads) < 0.01 ? "Very strong" :
-                         calculatePValue(100, explorerHeads) < 0.05 ? "Strong" :
-                         calculatePValue(100, explorerHeads) < 0.10 ? "Moderate" :
-                         "Weak"} evidence against the null hypothesis
-                      </span>
+                      {explorerPValue <= 0.05 ? "Reject" : "Fail to reject"} the fair-coin hypothesis at the 5% level.
                     </p>
                   </div>
                   
@@ -1332,7 +888,7 @@ export default function HypothesisTestingFundamentals() {
                   <div className="flex gap-4">
                     <span className="text-purple-400 text-lg">1.</span>
                     <p className="text-sm text-gray-300">
-                      The p-value measures how likely we'd see our data (or more extreme) if <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> were true
+                      The p-value here is the probability of this many heads or fewer if <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> were true
                     </p>
                   </div>
                   <div className="flex gap-4">
@@ -1370,11 +926,11 @@ export default function HypothesisTestingFundamentals() {
                 <div className="space-y-3">
                   <div className="bg-gray-900/50 rounded-lg p-4">
                     <p className="text-sm font-semibold text-red-400 mb-1">❌ Wrong: "The p-value is the probability that <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> is true"</p>
-                    <p className="text-xs text-gray-300">✓ Right: The p-value assumes <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> is true and tells us how likely our data would be</p>
+                    <p className="text-xs text-gray-300">✓ Right: The p-value assumes <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> is true and measures the probability of an outcome at least as extreme as the observed one</p>
                   </div>
                   <div className="bg-gray-900/50 rounded-lg p-4">
                     <p className="text-sm font-semibold text-red-400 mb-1">❌ Wrong: "A p-value of 0.04 means there's a 4% chance our results are due to chance"</p>
-                    <p className="text-xs text-gray-300">✓ Right: It means if <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> were true, we'd see results this extreme 4% of the time</p>
+                    <p className="text-xs text-gray-300">✓ Right: It means if <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} /> were true, we would see results at least this extreme 4% of the time</p>
                   </div>
                   <div className="bg-gray-900/50 rounded-lg p-4">
                     <p className="text-sm font-semibold text-red-400 mb-1">❌ Wrong: "p {'>'} 0.05 means there's no effect"</p>

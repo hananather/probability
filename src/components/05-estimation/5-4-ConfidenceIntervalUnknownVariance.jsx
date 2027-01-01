@@ -162,8 +162,7 @@ const ProblemStatement = React.memo(function ProblemStatement({ onInsight }) {
       />
       
       <ExamTip
-        tip="Questions about 'when to use t vs z' appear on EVERY exam. Remember: Unknown σ → Use t-distribution!"
-        warning="Most students lose points by using z when they should use t"
+        tip="For an independent sample from a normal population, use z for a mean when σ is known. When you estimate σ with s, use t with n − 1 degrees of freedom."
       />
       
       <div
@@ -1331,7 +1330,7 @@ const MathematicalFoundation = React.memo(function MathematicalFoundation({ onIn
       />
       
       <ExamTip
-        tip="You DON'T need to derive the t-distribution on exams. Focus on: 1) When to use it (σ unknown), 2) How to find critical values, 3) Calculating df = n-1"
+        tip="For a two-sided interval, split the probability outside the interval equally between the tails. Look up the positive t-value in the row for n − 1 degrees of freedom."
       />
       
       <div ref={contentRef} className="space-y-4">
@@ -1418,196 +1417,167 @@ const MathematicalFoundation = React.memo(function MathematicalFoundation({ onIn
 });
 
 // Step-by-Step Calculation Guide
-const StepByStepGuide = React.memo(function StepByStepGuide({ onInsight }) {
-  const contentRef = useRef(null);
-  const [currentStep, setCurrentStep] = useState(0);
-  const [userAnswer, setUserAnswer] = useState('');
-  const [showFeedback, setShowFeedback] = useState(false);
-  
-  // Example problem
-  const problem = {
-    data: [23.5, 24.1, 22.8, 23.9, 24.3, 23.2],
-    confidence: 0.95,
-    description: "A quality control engineer measures the diameter (mm) of 6 randomly selected ball bearings."
-  };
-  
-  const n = problem.data.length;
-  const mean = problem.data.reduce((a, b) => a + b) / n;
-  const variance = problem.data.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / (n - 1);
-  const sd = Math.sqrt(variance);
+const diameters = [23.5, 24.1, 22.8, 23.9, 24.3, 23.2];
+
+function bearingExample() {
+  const n = diameters.length;
+  const total = diameters.reduce((sum, x) => sum + x, 0);
+  const mean = total / n;
   const df = n - 1;
-  const tCrit = 2.571; // t_{0.025, 5}
+  const squares = diameters.reduce((sum, x) => sum + (x - mean) ** 2, 0);
+  const sd = Math.sqrt(squares / df);
+  const t = jStat.studentt.inv(0.975, df);
   const se = sd / Math.sqrt(n);
-  const margin = tCrit * se;
-  const ciLower = mean - margin;
-  const ciUpper = mean + margin;
-  
-  const steps = [
+  const margin = t * se;
+  const lower = mean - margin;
+  const upper = mean + margin;
+
+  return [
     {
-      title: "Step 1: Calculate Sample Statistics",
-      content: "Find the sample mean and standard deviation",
-      calculation: `x̄ = ${mean.toFixed(3)} mm, s = ${sd.toFixed(3)} mm`,
-      question: "What is the sample mean (to 3 decimal places)?",
-      answer: mean.toFixed(3)
+      question: 'What is the sample mean in mm?',
+      answer: mean,
+      hint: 'Add the six diameters and divide by the number of bearings.',
+      calculation: `x̄ = ${total.toFixed(1)} / ${n} ≈ ${mean.toFixed(6)} mm`,
+      explanation: 'The sample mean is the centre of the interval.',
     },
     {
-      title: "Step 2: Determine Degrees of Freedom",
-      content: "df = n - 1 where n is the sample size. We lose one degree of freedom because we used the sample to estimate the mean.",
-      calculation: `df = ${n} - 1 = ${df}`,
-      question: "What are the degrees of freedom?",
-      answer: df.toString()
+      question: 'How many degrees of freedom are there?',
+      answer: df,
+      hint: 'The six deviations from the sample mean must sum to zero. How many can vary freely?',
+      calculation: `df = n − 1 = ${n} − 1 = ${df}`,
+      explanation: 'Estimating the mean uses one degree of freedom. Use this row in the t table.',
     },
     {
-      title: "Step 3: Find Critical t-value",
-      content: `For ${(problem.confidence * 100)}% confidence and df = ${df}`,
-      calculation: `t_{${(1 - problem.confidence)/2}, ${df}} = ${tCrit}`,
-      question: "What is the critical t-value? (Use t-table)",
-      answer: tCrit.toString()
+      question: 'What is the positive critical t-value?',
+      given: `Use ${df} degrees of freedom. For 95% confidence, split the remaining 5% equally between the tails.`,
+      answer: t,
+      hint: 'Look up an upper-tail probability of 0.025, or a cumulative probability of 0.975.',
+      calculation: `P(T ≤ t*) = 0.975 for df = ${df}, so t* ≈ ${t.toFixed(6)}.`,
+      explanation: 'The middle 95% of this t distribution lies between −t* and t*.',
     },
     {
-      title: "Step 4: Calculate Standard Error",
-      content: "SE = s / √n",
-      calculation: `SE = ${sd.toFixed(3)} / √${n} = ${se.toFixed(3)}`,
-      question: "What is the standard error (to 3 decimal places)?",
-      answer: se.toFixed(3)
+      question: 'What is the estimated standard error in mm?',
+      given: `The sample standard deviation is s ≈ ${sd.toFixed(6)} mm for n = ${n}.`,
+      answer: se,
+      hint: 'Divide the sample standard deviation by the square root of the sample size.',
+      calculation: `s = √(Σ(xᵢ − x̄)² / ${df}) ≈ ${sd.toFixed(6)} mm. SE = s / √${n} ≈ ${se.toFixed(6)} mm.`,
+      explanation: 'The standard error estimates how much the mean would vary across repeated samples of six bearings.',
     },
     {
-      title: "Step 5: Calculate Margin of Error",
-      content: "Margin = t × SE",
-      calculation: `Margin = ${tCrit} × ${se.toFixed(3)} = ${margin.toFixed(3)}`,
-      question: "What is the margin of error (to 3 decimal places)?",
-      answer: margin.toFixed(3)
+      question: 'What is the margin of error in mm?',
+      given: `Use t* ≈ ${t.toFixed(6)} and SE ≈ ${se.toFixed(6)} mm.`,
+      answer: margin,
+      hint: 'Multiply the critical t-value by the estimated standard error.',
+      calculation: `Margin = t* × SE ≈ ${t.toFixed(6)} × ${se.toFixed(6)} ≈ ${margin.toFixed(6)} mm.`,
+      explanation: 'The margin is the distance from the sample mean to either endpoint.',
     },
     {
-      title: "Step 6: Construct Confidence Interval",
-      content: "CI = x̄ ± margin",
-      calculation: `[${ciLower.toFixed(3)}, ${ciUpper.toFixed(3)}] mm`,
-      question: "What is the lower bound of the CI (to 3 decimal places)?",
-      answer: ciLower.toFixed(3)
-    }
+      question: 'What is the lower endpoint of the 95% confidence interval in mm?',
+      given: `Use x̄ ≈ ${mean.toFixed(6)} mm and a margin of ${margin.toFixed(6)} mm.`,
+      answer: lower,
+      hint: 'Subtract the margin from the sample mean. Keep all six digits after the decimal until the last step.',
+      calculation: `x̄ ± margin ≈ ${mean.toFixed(6)} ± ${margin.toFixed(6)} mm. The interval is [${lower.toFixed(3)}, ${upper.toFixed(3)}] mm.`,
+      explanation: `We are 95% confident that the population mean diameter is between ${lower.toFixed(3)} mm and ${upper.toFixed(3)} mm.`,
+    },
   ];
-  
-  useMathJax(contentRef, [currentStep]);
-  
-  const checkAnswer = () => {
-    if (userAnswer === steps[currentStep].answer) {
-      setShowFeedback(true);
-      setTimeout(() => {
-        if (currentStep < steps.length - 1) {
-          setCurrentStep(currentStep + 1);
-          setUserAnswer('');
-          setShowFeedback(false);
-        } else {
-          onInsight('completedGuide');
-        }
-      }, 1500);
-    } else {
-      setShowFeedback(true);
+}
+
+const bearingSteps = bearingExample();
+
+export const StepByStepGuide = React.memo(function StepByStepGuide({ onInsight }) {
+  const [currentStep, setCurrentStep] = useState(0);
+  const [answer, setAnswer] = useState('');
+  const [feedback, setFeedback] = useState(null);
+  const [revealed, setRevealed] = useState(false);
+  const input = useRef(null);
+  const inputId = React.useId();
+  const completed = useRef(false);
+  const step = bearingSteps[currentStep];
+  const integer = Number.isInteger(step.answer);
+  const last = currentStep === bearingSteps.length - 1;
+  const correct = feedback === 'correct';
+
+  useEffect(() => {
+    if (currentStep > 0) input.current?.focus();
+  }, [currentStep]);
+
+  function checkAnswer(event) {
+    event.preventDefault();
+    const text = answer.trim();
+    const value = Number(text);
+    if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) || !Number.isFinite(value)) {
+      setFeedback('invalid');
+      return;
     }
-  };
-  
+    const matches = integer ? value === step.answer : value.toFixed(3) === step.answer.toFixed(3);
+    setFeedback(matches ? 'correct' : 'retry');
+    if (matches && last && !completed.current) {
+      completed.current = true;
+      onInsight?.('completedGuide');
+    }
+  }
+
+  function nextStep() {
+    setAnswer('');
+    setFeedback(null);
+    setRevealed(false);
+    setCurrentStep(currentStep + 1);
+  }
+
   return (
     <VisualizationSection>
-      <h3 className="text-xl font-bold text-white mb-6">Step-by-Step Calculation Guide</h3>
-      
-      <PlainEnglishCard
-        explanation="Follow these exact steps on your exam. Most professors give partial credit for each correct step, even if your final answer is wrong!"
-        example="Think of it like a recipe - follow each step in order and you'll get the right result."
-      />
-      
-      <ExamTip
-        tip="ALWAYS show ALL steps on exams! Even if you make a calculation error, you'll get partial credit for correct methodology."
-        warning="Skipping steps is the #1 reason students lose points"
-      />
-      
-      <div ref={contentRef} className="space-y-4">
-        <div className="bg-blue-900/20 rounded-lg p-4 border border-blue-500/30">
-          <h4 className="font-semibold text-blue-400 mb-2">Practice Problem</h4>
-          <p className="text-sm text-neutral-300">{problem.description}</p>
-          <p className="text-sm font-mono text-neutral-400 mt-2">
-            Data: {problem.data.join(', ')} mm
-          </p>
-          <p className="text-sm text-neutral-300 mt-1">
-            Construct a {problem.confidence * 100}% confidence interval for the mean diameter.
-          </p>
+      <h3 className="text-xl font-bold text-white mb-4">Step-by-Step Calculation Guide</h3>
+      <div className="space-y-4 text-sm text-neutral-300">
+        <div className="space-y-2 rounded-lg border border-blue-500/30 bg-blue-900/20 p-4">
+          <h4 className="font-semibold text-blue-300">Ball bearing diameters</h4>
+          <p>A quality control engineer measures six randomly selected ball bearings. Find a 95% confidence interval for the population mean diameter.</p>
+          <p className="font-mono text-white">{diameters.join(', ')} mm</p>
+          <p>Assume independent observations from the same normal population with unknown standard deviation.</p>
+          <p>Try each step before opening the calculation. Keep the working digits shown between steps.</p>
         </div>
-        
-        {/* Progress Indicator */}
-        <div className="flex gap-2 mb-4">
-          {steps.map((_, idx) => (
-            <div
-              key={idx}
-              className={`flex-1 h-2 rounded-full transition-all ${
-                idx < currentStep ? 'bg-emerald-500' :
-                idx === currentStep ? 'bg-blue-500' :
-                'bg-neutral-700'
-              }`}
+        <form onSubmit={checkAnswer} className="min-w-0 space-y-3 rounded-lg bg-neutral-800 p-3 sm:p-5">
+          <h4 className="font-semibold text-blue-300">Step {currentStep + 1} of {bearingSteps.length}</h4>
+          <label className="block text-base font-semibold text-white" htmlFor={inputId}>{step.question}</label>
+          <p id={inputId + '-instructions'}>
+            {step.given && step.given + ' '}
+            {integer ? 'Enter a whole number.' : 'Round to three decimal places or enter the full result.'}
+          </p>
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+            <input
+              ref={input}
+              id={inputId}
+              type="text"
+              inputMode="decimal"
+              value={answer}
+              aria-describedby={inputId + '-instructions ' + inputId + '-feedback'}
+              aria-invalid={feedback === 'invalid' || feedback === 'retry'}
+              onChange={event => { setAnswer(event.target.value); setFeedback(null); }}
+              className="min-h-11 w-full min-w-0 rounded bg-neutral-700 px-3 py-2 text-base text-white focus-visible:outline-2 focus-visible:outline-blue-300 sm:flex-1"
             />
-          ))}
-        </div>
-        
-        {/* Current Step */}
-        <div
-          key={currentStep}
-          className="bg-neutral-800 rounded-lg p-6"
-        >
-          <h4 className="font-semibold text-white mb-3">{steps[currentStep].title}</h4>
-          <p className="text-neutral-300 mb-3">{steps[currentStep].content}</p>
-          
-          <div className="bg-neutral-900 rounded p-3 mb-4 font-mono text-center">
-            {steps[currentStep].calculation}
+            <button type="submit" className="min-h-11 rounded bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-blue-300">
+              Check
+            </button>
           </div>
-          
-          <div className="space-y-3">
-            <p className="text-sm text-neutral-400">{steps[currentStep].question}</p>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={userAnswer}
-                onChange={(e) => setUserAnswer(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && checkAnswer()}
-                className="flex-1 bg-neutral-700 rounded px-3 py-2 text-white"
-                placeholder="Enter your answer..."
-              />
-              <button
-                onClick={checkAnswer}
-                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded text-white font-medium transition-colors"
-              >
-                Check
-              </button>
-            </div>
-            
-            {showFeedback && (
-              <div
-                className={`p-3 rounded ${
-                  userAnswer === steps[currentStep].answer
-                    ? 'bg-emerald-900/30 border border-emerald-500/50'
-                    : 'bg-red-900/30 border border-red-500/50'
-                }`}
-              >
-                {userAnswer === steps[currentStep].answer ? (
-                  <p className="text-emerald-400">✓ Correct! Moving to next step...</p>
-                ) : (
-                  <p className="text-red-400">✗ Not quite. Try again!</p>
-                )}
-              </div>
-            )}
+          <div id={inputId + '-feedback'} role="status">
+            {correct && <p className="text-emerald-300">Correct. {step.explanation}</p>}
+            {feedback === 'retry' && <p className="text-amber-300">Try again. {step.hint}</p>}
+            {feedback === 'invalid' && <p className="text-amber-300">Enter a number without units.</p>}
           </div>
-        </div>
-        
-        {currentStep === steps.length - 1 && userAnswer === steps[currentStep].answer && (
-          <div
-            className="bg-emerald-900/20 rounded-lg p-4 border border-emerald-500/50"
-          >
-            <p className="text-emerald-400 font-semibold">
-              Excellent! You've constructed the confidence interval correctly.
-            </p>
-            <p className="text-sm text-neutral-300 mt-2">
-              We are 95% confident that the true mean diameter is between {ciLower.toFixed(3)} mm 
-              and {ciUpper.toFixed(3)} mm.
-            </p>
+          {correct && !last && (
+            <button type="button" onClick={nextStep} className="min-h-11 rounded bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-emerald-300">
+              Next step
+            </button>
+          )}
+          {!correct && (
+            <button type="button" aria-expanded={revealed} aria-controls={inputId + '-working'} onClick={() => setRevealed(!revealed)}
+              className="block min-h-11 text-blue-300 hover:underline focus-visible:outline-2 focus-visible:outline-blue-300">
+              {revealed ? 'Hide' : 'Show'} calculation
+            </button>
+          )}
+          <div id={inputId + '-working'} hidden={!revealed && !correct} className="rounded bg-neutral-900 p-3 [overflow-wrap:anywhere]">
+            {(revealed || correct) && step.calculation}
           </div>
-        )}
+        </form>
       </div>
     </VisualizationSection>
   );
@@ -1628,11 +1598,11 @@ const PracticeProblems = React.memo(function PracticeProblems({ onInsight }) {
       solution: {
         n: 8,
         mean: 245.125,
-        s: 4.155,
+        s: 4.121,
         df: 7,
         tCrit: 3.499,
-        ci: "[240.98, 249.27]",
-        interpretation: "We are 99% confident that the true mean reaction time is between 240.98 ms and 249.27 ms."
+        ci: "[240.03, 250.22]",
+        interpretation: "We are 99% confident that the population mean reaction time is between 240.03 ms and 250.22 ms."
       }
     },
     {
@@ -1643,11 +1613,11 @@ const PracticeProblems = React.memo(function PracticeProblems({ onInsight }) {
       solution: {
         n: 5,
         mean: 518,
-        s: 5.148,
+        s: 4.950,
         df: 4,
         tCrit: 2.132,
-        ci: "[513.09, 522.91]",
-        interpretation: "We are 90% confident that the true mean tensile strength is between 513.09 MPa and 522.91 MPa."
+        ci: "[513.28, 522.72]",
+        interpretation: "We are 90% confident that the population mean tensile strength is between 513.28 MPa and 522.72 MPa."
       }
     },
     {
@@ -1658,11 +1628,11 @@ const PracticeProblems = React.memo(function PracticeProblems({ onInsight }) {
       solution: {
         n: 10,
         mean: 6.98,
-        s: 0.189,
+        s: 0.193,
         df: 9,
         tCrit: 2.262,
-        ci: "[6.85, 7.11]",
-        interpretation: "We are 95% confident that the true mean pH level is between 6.85 and 7.11."
+        ci: "[6.84, 7.12]",
+        interpretation: "We are 95% confident that the population mean pH is between 6.84 and 7.12."
       }
     }
   ];
@@ -1674,17 +1644,16 @@ const PracticeProblems = React.memo(function PracticeProblems({ onInsight }) {
       <h3 className="text-xl font-bold text-white mb-6">Practice Problems</h3>
       
       <PlainEnglishCard
-        explanation="These problems are exactly like what you'll see on exams. Practice these until you can solve them in under 5 minutes each!"
+        explanation="For each problem, assume independent observations from the same normal population with unknown standard deviation. Calculate the interval before opening the solution."
       />
       
       <ExamTip
-        tip="On exams, always state your interpretation in context. Don't just write the numbers - explain what they mean for the specific scenario."
-        warning="Forgetting interpretation costs easy points!"
+        tip="Keep full precision until you round the endpoints. State what population mean the interval estimates and include the units."
       />
       
       <div ref={contentRef} className="space-y-4">
         {/* Problem Navigation */}
-        <div className="flex gap-2 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
           {problems.map((problem, idx) => (
             <button
               key={idx}
@@ -1744,7 +1713,7 @@ const PracticeProblems = React.memo(function PracticeProblems({ onInsight }) {
                 </div>
                 <div>
                   <p className="text-neutral-400">Sample SD (s):</p>
-                  <p className="font-mono text-white">{problems[currentProblem].solution.s}</p>
+                  <p className="font-mono text-white">{problems[currentProblem].solution.s.toFixed(3)}</p>
                 </div>
                 <div>
                   <p className="text-neutral-400">Degrees of freedom:</p>
@@ -1984,7 +1953,7 @@ export default function ConfidenceIntervalUnknownVariance() {
     >
       <BackToHub chapter={5} />
       
-      <ConfidenceIntervalReference mode="floating" />
+      <ConfidenceIntervalReference mode="inline" />
       
       <LearningPathNavigation 
         mode={mode} 

@@ -29,42 +29,8 @@ import { useMathJax } from '@/hooks/useMathJax';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useLearningActivity } from '@/hooks/useLearningActivity';
 import { planNormalMeanSampleSize, planEnrollmentForExpectedLoss, solveBudgetSampleSize } from '@/lib/statistics/sampleSizePlanning';
-
-// Wait for the first visit, then preserve inputs and typeset work until the profile resets.
-function ModePanel({ active, children }) {
-  const [visited, setVisited] = useState(active);
-  useEffect(() => {
-    if (active) setVisited(true);
-  }, [active]);
-
-  if (!visited && !active) return null;
-  return <div hidden={!active}>{children}</div>;
-}
-
-function useChartWidth(ref, active) {
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (!active) {
-      setWidth(0);
-      return;
-    }
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => {
-      const nextWidth = Math.max(0, Math.floor(element.getBoundingClientRect().width));
-      setWidth(previous => previous === nextWidth ? previous : nextWidth);
-    };
-    measure();
-    if (typeof ResizeObserver !== 'undefined') {
-      const observer = new ResizeObserver(measure);
-      observer.observe(element);
-      return () => observer.disconnect();
-    }
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [ref, active]);
-  return active ? width : 0;
-}
+import { ModePanel } from '@/components/ui/ModePanel';
+import { useChartWidth } from '@/hooks/useChartWidth';
 
 function FormulaScroll({ children, label, className = '' }) {
   return (
@@ -491,12 +457,21 @@ const RelationshipValues = React.memo(function RelationshipValues({ data, relati
           <table className="w-full text-right tabular-nums">
             <caption className="sr-only">{relationship.title}. {relationship.description}</caption>
             <thead className="sticky top-0 bg-neutral-900">
-              <tr><th scope="col">{relationship.xLabel}</th><th scope="col">Before rounding (approx.)</th><th scope="col">Required n</th></tr>
+              <tr>
+                <th scope="col" className="py-2 text-left">
+                  <span className="sm:hidden" aria-hidden="true">{{ E: 'E', sigma: 'σ', confidence: 'Level (%)' }[relationship.parameter]}</span>
+                  <span className="sr-only sm:not-sr-only">{relationship.xLabel}</span>
+                </th>
+                <th scope="col" className="px-2">Before rounding<span className="sr-only"> (approximate)</span></th>
+                <th scope="col">Required n</th>
+              </tr>
             </thead>
             <tbody>
               {data.map(({ x, y, n }) => (
                 <tr key={x} className="border-b border-neutral-800">
-                  <th scope="row" className="py-1 font-normal">{x}</th><td>{y.toFixed(4)}</td><td>{n}</td>
+                  <th scope="row" className="py-1 text-left font-normal">{x}</th>
+                  <td className="px-2">{y.toFixed(4)}</td>
+                  <td>{n}</td>
                 </tr>
               ))}
             </tbody>

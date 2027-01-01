@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useId } from "react";
 import * as d3 from "d3";
 import { 
   BarChart3, Vote, BookOpen, Wrench, Calculator, 
@@ -16,10 +16,10 @@ import SectionComplete from '@/components/ui/SectionComplete';
 import { createColorScheme, typography } from "@/lib/design-system";
 import { SemanticGradientCard, SemanticGradientGrid } from '../ui/patterns/SemanticGradientCard';
 import { InterpretationBox } from '../ui/patterns/InterpretationBox';
-import { Chapter5ReferenceSheet } from '../reference-sheets/Chapter5ReferenceSheet';
 import { useMathJax } from '@/hooks/useMathJax';
+import { ModePanel } from '@/components/ui/ModePanel';
+import { useChartWidth } from '@/hooks/useChartWidth';
 
-// Use Chapter 7 color scheme for consistency
 const colorScheme = createColorScheme('regression');
 
 // Learning modes
@@ -43,16 +43,14 @@ const ANIMATION_CONFIG = {
   ease: "easeInOut"
 };
 
-// Helper function to get z-critical value
-const getZCritical = (confidence) => {
-  const zTable = {
-    90: 1.645,
-    95: 1.96,
-    98: 2.326,
-    99: 2.576
-  };
-  return zTable[confidence] || 1.96;
-};
+// Two-sided standard normal quantiles for the built-in confidence levels.
+// Rounding a critical value before taking the ceiling can change the required n.
+const getZCritical = confidence => ({
+  90: 1.6448536269514722,
+  95: 1.959963984540054,
+  98: 2.3263478740408408,
+  99: 2.5758293035489004,
+})[confidence];
 
 // Mathematical Foundations Section with Enhanced Pedagogy
 const MathematicalFoundations = React.memo(function MathematicalFoundations() {
@@ -144,7 +142,7 @@ const MathematicalFoundations = React.memo(function MathematicalFoundations() {
             borderColor: `${colorScheme.secondary}50`
           }}>
             <p className="text-sm mb-2">
-              <strong className="text-yellow-400">When is this valid?</strong> Both np ≥ 10 AND n(1-p) ≥ 10
+              <strong className="text-yellow-400">Count guideline</strong> Both np ≥ 10 and n(1-p) ≥ 10
             </p>
             <p className="text-xs text-neutral-400">
               <strong>Intuition:</strong> We need at least 10 expected successes AND 10 expected failures. 
@@ -250,7 +248,7 @@ const MathematicalFoundations = React.memo(function MathematicalFoundations() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={ANIMATION_CONFIG}
-          className="bg-neutral-800 rounded-xl p-6"
+          className="bg-neutral-800 rounded-xl p-3 sm:p-6"
         >
           <h4 className="font-semibold text-white mb-4" style={{ fontSize: typography.h3 }}>
             Step {currentStep + 1}: {steps[currentStep].title}
@@ -263,7 +261,7 @@ const MathematicalFoundations = React.memo(function MathematicalFoundations() {
           <button
             onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
             disabled={currentStep === 0}
-            className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+            className={`px-3 sm:px-6 py-2 rounded-lg font-medium transition-colors ${
               currentStep === 0 
                 ? 'bg-neutral-700 text-neutral-400 cursor-not-allowed' 
                 : 'bg-purple-600 hover:bg-purple-700 text-white'
@@ -274,7 +272,7 @@ const MathematicalFoundations = React.memo(function MathematicalFoundations() {
           <button
             onClick={() => setCurrentStep(Math.min(steps.length - 1, currentStep + 1))}
             disabled={currentStep === steps.length - 1}
-            className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+            className={`px-3 sm:px-6 py-2 rounded-lg font-medium transition-colors ${
               currentStep === steps.length - 1 
                 ? 'bg-neutral-700 text-neutral-400 cursor-not-allowed' 
                 : 'bg-purple-600 hover:bg-purple-700 text-white'
@@ -418,7 +416,7 @@ const ElectionStory = React.memo(function ElectionStory({ onComplete }) {
       )
     },
     {
-      title: "Confidence Intervals Reveal the Truth",
+      title: "Does the interval rule out a tie?",
       content: (
         <div ref={contentRef}>
           <p className="text-neutral-300 mb-4">
@@ -455,9 +453,9 @@ const ElectionStory = React.memo(function ElectionStory({ onComplete }) {
             borderColor: `${colorScheme.secondary}50`
           }}>
             <p className="text-sm">
-              <strong className="text-yellow-400">Statistical Dead Heat!</strong> The confidence intervals overlap
-              ([{(ci_A.lower * 100).toFixed(1)}%, {(ci_A.upper * 100).toFixed(1)}%] vs [{(ci_B.lower * 100).toFixed(1)}%, {(ci_B.upper * 100).toFixed(1)}%]),
-              meaning we cannot confidently predict a winner. The race is too close to call!
+              Candidate A’s 95% interval includes 50%. In this two-candidate poll, a tie is
+              consistent with the data. The interval estimates current support. Turnout and voters’
+              choices can change before election day.
             </p>
           </div>
         </div>
@@ -492,7 +490,7 @@ const ElectionStory = React.memo(function ElectionStory({ onComplete }) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3 }}
-          className="bg-neutral-800 rounded-xl p-6"
+          className="bg-neutral-800 rounded-xl p-3 sm:p-6"
         >
           <h4 className="font-semibold text-white mb-4" style={{ fontSize: typography.h3 }}>
             Step {currentStep + 1}: {steps[currentStep].title}
@@ -505,7 +503,7 @@ const ElectionStory = React.memo(function ElectionStory({ onComplete }) {
           <button
             onClick={() => setCurrentStep(Math.max(0, currentStep - 1))}
             disabled={currentStep === 0}
-            className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+            className={`px-3 sm:px-6 py-2 rounded-lg font-medium transition-colors ${
               currentStep === 0 
                 ? 'bg-neutral-700 text-neutral-400 cursor-not-allowed' 
                 : 'bg-purple-600 hover:bg-purple-700 text-white'
@@ -516,7 +514,7 @@ const ElectionStory = React.memo(function ElectionStory({ onComplete }) {
           <button
             onClick={() => setCurrentStep(Math.min(steps.length - 1, currentStep + 1))}
             disabled={currentStep === steps.length - 1}
-            className={`px-6 py-2 rounded-lg font-medium transition-colors ${
+            className={`px-3 sm:px-6 py-2 rounded-lg font-medium transition-colors ${
               currentStep === steps.length - 1 
                 ? 'bg-neutral-700 text-neutral-400 cursor-not-allowed' 
                 : 'bg-purple-600 hover:bg-purple-700 text-white'
@@ -573,16 +571,16 @@ const NormalApproximationTheory = React.memo(function NormalApproximationTheory(
         />
         <SemanticGradientCard
           title="3. Central Limit Theorem"
-          description="As n increases:"
-          formula={`\\[\\hat{P} \\xrightarrow{d} N\\left(p, \\frac{p(1-p)}{n}\\right)\\]`}
-          note="The distribution approaches normal, but how fast depends on p."
+          description="For independent Bernoulli trials with fixed p between 0 and 1, at large n"
+          formula={`\\[\\hat{P} \\approx N\\left(p, \\frac{p(1-p)}{n}\\right)\\]`}
+          note="The standardized sample proportion approaches a standard normal distribution."
           theme="teal"
         />
         <SemanticGradientCard
-          title="4. The Magic Conditions"
-          description="Normal approximation is valid when:"
+          title="4. Check the expected counts"
+          description="A common guideline for the normal approximation is"
           formula={`\\[np \\geq 10 \\quad \\text{AND} \\quad n(1-p) \\geq 10\\]`}
-          note="Both expected successes AND failures must be at least 10."
+          note="When estimating p from a sample, check the observed counts x and n − x."
           theme="green"
         />
       </SemanticGradientGrid>
@@ -590,20 +588,21 @@ const NormalApproximationTheory = React.memo(function NormalApproximationTheory(
       {/* Why These Conditions? */}
       <InterpretationBox title="Why np ≥ 10 and n(1-p) ≥ 10?" theme="teal">
         <p className="mb-3">
-          <strong>These conditions ensure sufficient data in both categories to form a bell shape:</strong>
+          <strong>A large n alone can be misleading when one outcome is rare.</strong>
         </p>
         <ul className="space-y-2 ml-4">
           <li>• <span className="text-teal-400">np ≥ 10</span>: We need at least 10 expected successes</li>
           <li>• <span className="text-teal-400">n(1-p) ≥ 10</span>: We need at least 10 expected failures</li>
         </ul>
         <p className="mt-3 text-yellow-400">
-          <strong>Why 10?</strong> This is empirical - statisticians found that with at least 10 in each category, 
-          the approximation error is typically less than 5%. It's a practical threshold, not a mathematical certainty.
+          For example, if p = 0.01 and n = 100, only one success is expected. The sample proportion
+          can easily be zero. A symmetric curve misses that concentration at the boundary.
+          Ten is a guideline. Accuracy also depends on which part of the distribution you use.
         </p>
       </InterpretationBox>
       
       {/* Visual Intuition Table */}
-      <div className="bg-neutral-800 rounded-xl p-6">
+      <div className="bg-neutral-800 rounded-xl p-3 sm:p-6">
         <h4 className="font-semibold text-white mb-4" style={{ fontSize: typography.h3 }}>
           Visual Intuition: When Does the Approximation Work?
         </h4>
@@ -671,8 +670,8 @@ const NormalApproximationTheory = React.memo(function NormalApproximationTheory(
         </div>
         <div className="mt-4 p-3 bg-neutral-700/50 rounded-lg">
           <p className="text-sm text-neutral-300">
-            <strong>Key Insight:</strong> The distribution shape depends on both n and p. When p is near 0.5, 
-            we get symmetry with smaller n. When p is extreme (near 0 or 1), we need much larger n to achieve normality.
+            For p = 0.5, the binomial distribution is symmetric at every n. Near 0 or 1,
+            it takes more observations for the distribution to look approximately normal.
           </p>
         </div>
       </div>
@@ -680,13 +679,10 @@ const NormalApproximationTheory = React.memo(function NormalApproximationTheory(
       {/* What Happens When Conditions Fail */}
       <InterpretationBox title="What Happens When Conditions Aren't Met?" theme="red">
         <p className="mb-3">
-          When np &lt; 10 or n(1-p) &lt; 10, the normal approximation becomes unreliable:
+          Small expected counts can leave a distribution skewed or concentrated at a few values.
+          A normal approximation may then give misleading tail probabilities or intervals
+          that miss the true proportion more often than intended.
         </p>
-        <ul className="space-y-2 ml-4">
-          <li>• <span className="text-red-400">Confidence intervals become inaccurate</span> (may not achieve stated coverage)</li>
-          <li>• <span className="text-red-400">Hypothesis tests have wrong Type I error rates</span></li>
-          <li>• <span className="text-red-400">The distribution is too skewed</span> for the symmetric normal curve</li>
-        </ul>
         <p className="mt-3 text-yellow-400">
           <strong>Solution:</strong> Use exact binomial methods or other alternatives like the Wilson score interval.
         </p>
@@ -696,26 +692,25 @@ const NormalApproximationTheory = React.memo(function NormalApproximationTheory(
 });
 
 // Normal Approximation Validator
-const NormalApproximationValidator = React.memo(function NormalApproximationValidator() {
+export const NormalApproximationValidator = React.memo(function NormalApproximationValidator({ active = true }) {
   const [n, setN] = useState(110);
   const [p, setP] = useState(0.40);
   const svgRef = useRef(null);
-  const containerRef = useRef(null);
-  
-  // Check conditions
-  const np = n * p;
-  const nq = n * (1 - p);
+  const width = useChartWidth(svgRef, active);
+  const controlId = useId();
+
+  // Work in hundredths to match the slider and keep both thresholds inclusive.
+  const percent = Math.round(p * 100);
+  const np = n * percent / 100;
+  const nq = n * (100 - percent) / 100;
   const conditionsMet = np >= 10 && nq >= 10;
   
   useEffect(() => {
-    if (!svgRef.current || !containerRef.current) return;
+    if (!svgRef.current || width <= 80) return;
     
     const svg = d3.select(svgRef.current);
     svg.selectAll("*").remove();
     
-    // Get actual container dimensions
-    const containerWidth = containerRef.current.clientWidth;
-    const width = Math.min(containerWidth, 500);
     const height = 220;
     const margin = { top: 35, right: 20, bottom: 30, left: 40 };
     const innerWidth = width - margin.left - margin.right;
@@ -745,7 +740,8 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
       .range([innerHeight, 0]);
     
     // Generate normal curve data
-    const normalData = d3.range(0, 1.01, 0.01).map(x => {
+    const normalData = d3.range(501).map(i => {
+      const x = i / 500;
       const z = (x - mean) / stdDev;
       const pdf = (1 / (stdDev * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
       return { x, y: pdf };
@@ -797,7 +793,7 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
     // Axes
     g.append("g")
       .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(x))
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(innerWidth / 45))))
       .selectAll("text")
       .attr("fill", "#f3f4f6");
       
@@ -835,28 +831,29 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
     
     // Mean label
     g.append("text")
-      .attr("x", x(mean))
+      .attr("x", Math.max(24, Math.min(innerWidth - 24, x(mean))))
       .attr("y", -15)
       .attr("text-anchor", "middle")
       .attr("fill", "#fbbf24")
       .text(`p = ${p.toFixed(2)}`);
     
-  }, [n, p, conditionsMet]);
+  }, [n, p, conditionsMet, width]);
   
   return (
     <VisualizationSection>
       <h3 className="font-bold text-white mb-2" style={{ fontSize: typography.h3 }}>
-        Interactive Visualization: See How n and p Affect the Distribution
+        How n and p affect the normal approximation
       </h3>
       
       <div className="grid md:grid-cols-2 gap-4">
         <div className="space-y-3">
           <ControlGroup>
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1">
+              <label htmlFor={controlId + '-n'} className="block text-xs font-medium text-gray-300 mb-1">
                 Sample Size (n): {n}
               </label>
               <input
+                id={controlId + '-n'}
                 type="range"
                 min="10"
                 max="500"
@@ -867,10 +864,11 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
             </div>
             
             <div>
-              <label className="block text-xs font-medium text-gray-300 mb-1">
+              <label htmlFor={controlId + '-p'} className="block text-xs font-medium text-gray-300 mb-1">
                 True Proportion (p): {p.toFixed(2)}
               </label>
               <input
+                id={controlId + '-p'}
                 type="range"
                 min="0.01"
                 max="0.99"
@@ -908,13 +906,13 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
               <div className={`flex justify-between ${
                 np >= 10 ? 'text-green-400' : 'text-red-400'
               }`}>
-                <span>np = {np.toFixed(1)}</span>
+                <span>np = {np.toFixed(2)}</span>
                 <span>{np >= 10 ? '≥' : '<'} 10 {np >= 10 ? '✓' : '✗'}</span>
               </div>
               <div className={`flex justify-between ${
                 nq >= 10 ? 'text-green-400' : 'text-red-400'
               }`}>
-                <span>n(1-p) = {nq.toFixed(1)}</span>
+                <span>n(1-p) = {nq.toFixed(2)}</span>
                 <span>{nq >= 10 ? '≥' : '<'} 10 {nq >= 10 ? '✓' : '✗'}</span>
               </div>
             </div>
@@ -927,16 +925,17 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
           </div>
         </div>
         
-        <div ref={containerRef}>
+        <div className="min-w-0">
           <GraphContainer height="220px">
-            <svg ref={svgRef} className="w-full" style={{ height: '220px' }} />
+            <svg ref={svgRef} className="w-full" style={{ height: '220px' }}
+              role="img" aria-label={`Normal approximation for the sample proportion. Mean ${p.toFixed(2)}, standard error ${Math.sqrt(p * (1-p) / n).toFixed(4)}. Only the range from 0 to 1 is shown.`} />
           </GraphContainer>
           
           <div className="mt-2 p-3 bg-neutral-800/50 rounded-lg">
             <p className="text-xs text-neutral-400 mb-1">Key Insights:</p>
             <ul className="space-y-0.5 text-xs text-neutral-300">
-              <li>• Extreme p values (near 0 or 1) need larger n</li>
-              <li>• p = 0.5 needs smallest sample size</li>
+              <li>• The curve shows the normal approximation over the range of possible proportions.</li>
+              <li>• At p = 0.5, n = 20 meets the count guideline. For p = 0.1, try n = 100.</li>
               <li>• SE = √(p(1-p)/n) is largest when p = 0.5</li>
             </ul>
           </div>
@@ -947,221 +946,176 @@ const NormalApproximationValidator = React.memo(function NormalApproximationVali
 });
 
 // Interactive CI Builder
-const ProportionCIBuilder = React.memo(function ProportionCIBuilder() {
-  const [inputs, setInputs] = useState({
-    n: 1000,
-    x: 493,
-    confidence: 95
-  });
-  
-  const [mode, setMode] = useState('count'); // count or proportion
+export const ProportionCIBuilder = React.memo(function ProportionCIBuilder() {
+  const id = useId();
+  const [sample, setSample] = useState('1000');
+  const [value, setValue] = useState('493');
+  const [mode, setMode] = useState('count');
+  const [confidence, setConfidence] = useState(95);
   const [showSteps, setShowSteps] = useState(false);
   const contentRef = useRef(null);
-  
-  // Calculations
-  const pHat = inputs.x / inputs.n;
-  const q = 1 - pHat;
-  const z = getZCritical(inputs.confidence);
-  const se = Math.sqrt(pHat * q / inputs.n);
-  const margin = z * se;
-  
-  // Wald interval (standard)
-  const waldLower = Math.max(0, pHat - margin);
-  const waldUpper = Math.min(1, pHat + margin);
-  
-  useMathJax(contentRef, [mode, showSteps, inputs]);
-  
+
+  const n = Number(sample);
+  const validN = Number.isSafeInteger(n) && n > 0;
+  const entered = Number(value);
+  const countMode = mode === 'count';
+  const validValue = value !== '' && entered >= 0 && (countMode
+    ? Number.isSafeInteger(entered) && entered <= n
+    : entered <= 1);
+  const valid = validN && validValue;
+  // A binomial sample has a whole number of successes. Always display the
+  // count used, including when the requested proportion is unattainable.
+  const x = valid ? (countMode ? entered : Math.round(entered * n)) : null;
+  const pHat = valid ? x / n : null;
+  const boundary = valid && (x === 0 || x === n);
+  const z = getZCritical(confidence);
+  const se = valid ? Math.sqrt(pHat * ((n - x) / n) / n) : null;
+  const margin = valid ? z * se : null;
+  const lower = pHat - margin;
+  const upper = pHat + margin;
+  const digits = valid && !boundary ? Math.max(1, -Math.floor(Math.log10(100 * margin))) : 1;
+
+  useMathJax(contentRef, [mode, showSteps, confidence, n, x]);
+
+  function switchMode(next) {
+    if (next === mode) return;
+    setValue(valid ? String(countMode ? pHat : x) : '');
+    setMode(next);
+  }
+
   return (
     <VisualizationSection>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <h3 className="font-bold text-white" style={{ fontSize: typography.h2 }}>
           Proportion Confidence Interval Calculator
         </h3>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setMode('count')}
-            className={`px-4 py-2 rounded ${
-              mode === 'count' 
-                ? 'bg-purple-600 text-white' 
-                : 'bg-neutral-700 text-neutral-300'
-            }`}
-          >
-            Count Input
-          </button>
-          <button
-            onClick={() => setMode('proportion')}
-            className={`px-4 py-2 rounded ${
-              mode === 'proportion' 
-                ? 'bg-purple-600 text-white' 
-                : 'bg-neutral-700 text-neutral-300'
-            }`}
-          >
-            Proportion Input
-          </button>
+        <div className="flex flex-wrap gap-2">
+          {['count', 'proportion'].map(type => (
+            <button
+              key={type}
+              onClick={() => switchMode(type)}
+              aria-pressed={mode === type}
+              className={`px-3 py-2 rounded ${mode === type
+                ? 'bg-purple-600 text-white' : 'bg-neutral-700 text-neutral-300'}`}
+            >
+              {type === 'count' ? 'Count Input' : 'Proportion Input'}
+            </button>
+          ))}
         </div>
       </div>
-      
-      <div className="grid md:grid-cols-3 gap-6 mb-6">
+      <div className="grid md:grid-cols-3 gap-4 mb-4">
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label htmlFor={id + '-n'} className="block text-sm font-medium text-gray-300 mb-2">
             Sample Size (n)
           </label>
           <input
-            type="number"
-            value={inputs.n}
-            onChange={(e) => setInputs({...inputs, n: Math.max(1, Number(e.target.value))})}
+            id={id + '-n'} type="number" min="1" step="1" value={sample}
+            aria-invalid={!validN} aria-describedby={!validN ? id + '-error' : undefined}
+            onChange={e => setSample(e.target.value)}
             className="w-full px-3 py-2 bg-neutral-700 rounded-lg text-white"
-            min="1"
           />
         </div>
-        
-        {mode === 'count' ? (
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Success Count (x)
-            </label>
-            <input
-              type="number"
-              value={inputs.x}
-              onChange={(e) => setInputs({
-                ...inputs, 
-                x: Math.max(0, Math.min(inputs.n, Number(e.target.value)))
-              })}
-              className="w-full px-3 py-2 bg-neutral-700 rounded-lg text-white"
-              min="0"
-              max={inputs.n}
-            />
-          </div>
-        ) : (
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Sample Proportion (p̂)
-            </label>
-            <input
-              type="number"
-              value={pHat.toFixed(3)}
-              onChange={(e) => {
-                const newP = Math.max(0, Math.min(1, Number(e.target.value)));
-                setInputs({...inputs, x: Math.round(newP * inputs.n)});
-              }}
-              className="w-full px-3 py-2 bg-neutral-700 rounded-lg text-white"
-              min="0"
-              max="1"
-              step="0.001"
-            />
-          </div>
-        )}
-        
         <div>
-          <label className="block text-sm font-medium text-gray-300 mb-2">
+          <label htmlFor={id + '-value'} className="block text-sm font-medium text-gray-300 mb-2">
+            {countMode ? 'Success Count (x)' : 'Sample Proportion (p̂)'}
+          </label>
+          <input
+            id={id + '-value'} type="number" min="0" max={countMode ? (validN ? n : undefined) : 1}
+            step={countMode ? '1' : 'any'} value={value}
+            aria-invalid={validN && !validValue} aria-describedby={validN && !validValue ? id + '-error' : undefined}
+            onChange={e => setValue(e.target.value)}
+            className="w-full px-3 py-2 bg-neutral-700 rounded-lg text-white"
+          />
+        </div>
+        <div>
+          <label htmlFor={id + '-level'} className="block text-sm font-medium text-gray-300 mb-2">
             Confidence Level
           </label>
           <select
-            value={inputs.confidence}
-            onChange={(e) => setInputs({...inputs, confidence: Number(e.target.value)})}
+            id={id + '-level'} value={confidence}
+            onChange={e => setConfidence(Number(e.target.value))}
             className="w-full px-3 py-2 bg-neutral-700 rounded-lg text-white"
           >
-            <option value={90}>90%</option>
-            <option value={95}>95%</option>
-            <option value={98}>98%</option>
-            <option value={99}>99%</option>
+            {[90, 95, 98, 99].map(level => <option key={level} value={level}>{level}%</option>)}
           </select>
         </div>
       </div>
-      
-      {/* Condition Check */}
-      <div className="mb-6">
-        <ConditionCheckPanel n={inputs.n} pHat={pHat} />
-      </div>
-      
-      {/* Results */}
-      <div
-        style={{
-          background: `linear-gradient(to bottom right, ${colorScheme.primary}40, #262626)`
-        }}
-        className="rounded-xl p-6 border border-purple-500/30"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        key={`${inputs.n}-${inputs.x}-${inputs.confidence}`}
-      >
-        <div className="text-center mb-4">
-          <p className="text-sm text-neutral-400 mb-2">
-            {inputs.confidence}% Confidence Interval for p
-          </p>
-          <p className="text-3xl font-mono text-purple-400">
-            [{(waldLower * 100).toFixed(1)}%, {(waldUpper * 100).toFixed(1)}%]
-          </p>
-          <p className="text-sm text-neutral-500 mt-2">
-            Point estimate: p̂ = {(pHat * 100).toFixed(1)}%
-          </p>
-        </div>
-        
-        <button
-          onClick={() => setShowSteps(!showSteps)}
-          className="w-full py-2 text-sm text-purple-400 hover:text-purple-300"
-        >
-          {showSteps ? 'Hide' : 'Show'} Calculation Steps
-        </button>
-        
-        <div>
-          {showSteps && (
-            <div
-              ref={contentRef}
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="mt-4 space-y-2 text-sm"
-            >
-              <p>1. <span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p} = \\frac{x}{n} = \\frac{${inputs.x}}{${inputs.n}} = ${pHat.toFixed(4)}\\)` }} /></p>
-              <p>2. <span dangerouslySetInnerHTML={{ __html: `\\(SE = \\sqrt{\\frac{\\hat{p}(1-\\hat{p})}{n}} = \\sqrt{\\frac{${pHat.toFixed(3)} \\times ${q.toFixed(3)}}{${inputs.n}}}\\)` }} /></p>
-              <p>   <span dangerouslySetInnerHTML={{ __html: `\\(SE = ${se.toFixed(4)}\\)` }} /></p>
-              <p>3. <span dangerouslySetInnerHTML={{ __html: `\\(z_{${inputs.confidence}\\%} = ${z.toFixed(3)}\\)` }} /></p>
-              <p>4. <span dangerouslySetInnerHTML={{ __html: `\\(\\text{Margin} = z \\times SE = ${z.toFixed(3)} \\times ${se.toFixed(4)} = ${margin.toFixed(4)}\\)` }} /></p>
-              <p>5. <span dangerouslySetInnerHTML={{ __html: `\\(\\text{CI} = \\hat{p} \\pm \\text{margin} = ${pHat.toFixed(4)} \\pm ${margin.toFixed(4)}\\)` }} /></p>
-              <p>6. <span dangerouslySetInnerHTML={{ __html: `\\(\\text{CI} = [${waldLower.toFixed(4)}, ${waldUpper.toFixed(4)}]\\)` }} /></p>
+      {!valid ? (
+        <p id={id + '-error'} role="status" className="text-amber-300">
+          {!validN ? 'Enter a positive whole number for the sample size.'
+            : countMode ? `Enter a whole number of successes between 0 and ${n}.`
+              : 'Enter a sample proportion between 0 and 1.'}
+        </p>
+      ) : (
+        <>
+          {!countMode && (
+            <p className="text-sm text-neutral-300 mb-3" role="status">
+              Using {x} successes in {n} trials.
+              {entered !== pHat && ' This is the nearest whole count for that sample size.'}
+            </p>
+          )}
+          <ConditionCheckPanel n={n} x={x} />
+          {boundary ? (
+            <p role="status" className="mt-4 text-amber-300">
+              With {x} successes in {n} trials, the Wald standard error is zero. The true
+              proportion is still uncertain. Use a Wilson or exact binomial interval.
+            </p>
+          ) : (
+            <div className="rounded-xl p-3 sm:p-6 mt-4 border border-purple-500/30 bg-purple-950/20">
+              <div className="text-center mb-4">
+                <p className="text-sm text-neutral-300 mb-2">{confidence}% Wald interval for p</p>
+                <p className="text-lg sm:text-3xl font-mono text-purple-300 break-words">
+                  [{(lower * 100).toFixed(digits)}%, {(upper * 100).toFixed(digits)}%]
+                </p>
+                <p className="text-sm text-neutral-300 mt-2">
+                  Sample proportion p̂ = {(pHat * 100).toFixed(digits)}%
+                </p>
+              </div>
+              <button
+                onClick={() => setShowSteps(!showSteps)}
+                aria-expanded={showSteps}
+                className="w-full py-2 text-sm text-purple-300 hover:text-purple-200"
+              >
+                {showSteps ? 'Hide' : 'Show'} Calculation Steps
+              </button>
+              {showSteps && (
+                <ol ref={contentRef} className="mt-4 pl-5 list-decimal space-y-3 text-sm">
+                  <li><span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p} = \\frac{${x}}{${n}} \\approx ${pHat.toPrecision(5)}\\)` }} /></li>
+                  <li><span dangerouslySetInnerHTML={{ __html: `\\(SE = \\sqrt{\\frac{\\hat p(1-\\hat p)}{n}}\\)` }} /> ≈ {se.toPrecision(5)}</li>
+                  <li>For {confidence}% confidence, <span dangerouslySetInnerHTML={{ __html: `\\(z^* \\approx ${z.toFixed(5)}\\)` }} />.</li>
+                  <li><span dangerouslySetInnerHTML={{ __html: `\\(E = z^* \\times SE\\)` }} /> ≈ {margin.toPrecision(5)}</li>
+                  <li><span dangerouslySetInnerHTML={{ __html: `\\(\\hat{p} \\pm E\\)` }} /> gives [{lower.toFixed(digits + 3)}, {upper.toFixed(digits + 3)}].</li>
+                </ol>
+              )}
             </div>
           )}
-        </div>
-      </div>
+        </>
+      )}
     </VisualizationSection>
   );
 });
 
-// Condition Check Panel
-const ConditionCheckPanel = ({ n, pHat }) => {
-  const np = n * pHat;
-  const nq = n * (1 - pHat);
-  const conditionsMet = np >= 10 && nq >= 10;
-  
+function ConditionCheckPanel({ n, x }) {
+  const failures = n - x;
+  const enough = x >= 10 && failures >= 10;
   return (
-    <div
-      className={`p-4 rounded-lg border-2 ${
-        conditionsMet
-          ? 'bg-green-900/20 border-green-500/50'
-          : 'bg-red-900/20 border-red-500/50'
-      }`}
-      animate={{
-        borderColor: conditionsMet ? '#22c55e50' : '#ef444450'
-      }}
-    >
-      <h4 className={`font-semibold mb-2 flex items-center gap-2 ${
-        conditionsMet ? 'text-green-400' : 'text-red-400'
-      }`}>
-        {conditionsMet ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-        Normal Approximation Check
-      </h4>
-      
-      <div className="grid md:grid-cols-2 gap-4 text-sm">
-        <div className={np >= 10 ? 'text-green-400' : 'text-red-400'}>
-          np̂ = {n} × {pHat.toFixed(3)} = {np.toFixed(1)} {np >= 10 ? '≥' : '<'} 10
-        </div>
-        <div className={nq >= 10 ? 'text-green-400' : 'text-red-400'}>
-          n(1-p̂) = {n} × {(1-pHat).toFixed(3)} = {nq.toFixed(1)} {nq >= 10 ? '≥' : '<'} 10
-        </div>
+    <div className={`p-4 rounded-lg border ${enough
+      ? 'bg-green-900/20 border-green-500/50' : 'bg-amber-900/20 border-amber-500/50'}`}>
+      <h4 className="font-semibold mb-2">Normal approximation check</h4>
+      <div className="grid md:grid-cols-2 gap-2 text-sm">
+        <p>Successes {x} {x >= 10 ? '≥' : '<'} 10</p>
+        <p>Failures {failures} {failures >= 10 ? '≥' : '<'} 10</p>
       </div>
+      {!enough && x > 0 && failures > 0 && (
+        <p role="status" className="mt-2 text-sm text-amber-300">
+          One or both counts are below 10. The Wald interval shown for practice may be unreliable
+          and can extend beyond 0% or 100%. Prefer a Wilson or exact binomial interval.
+        </p>
+      )}
     </div>
   );
-};
+}
+
 
 // Sample Size Calculator Section
 const SampleSizeCalculator = React.memo(function SampleSizeCalculator() {
@@ -1179,7 +1133,8 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator() {
   const z = getZCritical(inputs.confidence);
   const p = inputs.useConservative ? 0.5 : inputs.pEstimate;
   const q = 1 - p;
-  const n = Math.ceil((z * z * p * q) / (inputs.marginError * inputs.marginError));
+  const required = (z * z * p * q) / (inputs.marginError * inputs.marginError);
+  const n = Math.ceil(required);
   
   return (
     <VisualizationSection>
@@ -1284,7 +1239,7 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator() {
             </h4>
             
             <div className="text-center">
-              <div className="text-5xl font-mono text-white mb-4">
+              <div className="text-2xl sm:text-4xl font-mono text-white mb-4">
                 n = {n.toLocaleString()}
               </div>
               
@@ -1294,7 +1249,7 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator() {
                 </p>
                 <div className="text-center mb-3">
                   <span dangerouslySetInnerHTML={{ 
-                    __html: `\\[n = \\left(\\frac{z_{\\alpha/2}^2 \\cdot p(1-p)}{E^2}\\right)\\]` 
+                    __html: `\\[n = \\left\\lceil\\frac{z_{\\alpha/2}^2 \\cdot p(1-p)}{E^2}\\right\\rceil\\]`
                   }} />
                 </div>
                 
@@ -1302,10 +1257,11 @@ const SampleSizeCalculator = React.memo(function SampleSizeCalculator() {
                   Calculation:
                 </p>
                 <div className="text-sm space-y-1 font-mono">
-                  <p>z = {z.toFixed(3)}</p>
+                  <p>z ≈ {z.toFixed(6)}</p>
                   <p>p = {p.toFixed(2)}, q = {q.toFixed(2)}</p>
                   <p>E = {inputs.marginError.toFixed(3)}</p>
-                  <p>n = ({z.toFixed(3)})² × {p.toFixed(2)} × {q.toFixed(2)} / ({inputs.marginError.toFixed(3)})²</p>
+                  <p>Before rounding up ≈ {required.toFixed(4)}</p>
+                  <p>The calculation uses the full critical value.</p>
                   <p className="text-purple-400 font-semibold">n = {n}</p>
                 </div>
               </div>
@@ -1431,7 +1387,7 @@ const ScenarioExplorer = React.memo(function ScenarioExplorer() {
         Real-World Applications
       </h3>
       
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         {Object.entries(scenarios).map(([key, scen]) => {
           const Icon = scen.icon;
           return (
@@ -1467,7 +1423,7 @@ const ScenarioExplorer = React.memo(function ScenarioExplorer() {
         animate={{ opacity: 1, y: 0 }}
         className="space-y-6"
       >
-        <div className="bg-neutral-800 rounded-xl p-6">
+        <div className="bg-neutral-800 rounded-xl p-3 sm:p-6">
           <h4 className="font-semibold text-white mb-2" style={{ color: scenario.color }}>
             {scenario.title}: {scenario.description}
           </h4>
@@ -1476,7 +1432,7 @@ const ScenarioExplorer = React.memo(function ScenarioExplorer() {
             {scenario.examples.map((example, idx) => (
               <div 
                 key={idx} 
-                className="bg-neutral-900/50 rounded-lg p-4 flex justify-between items-center"
+                className="bg-neutral-900/50 rounded-lg p-4 flex flex-wrap justify-between items-center"
               >
                 <div>
                   <p className="font-medium">{example.name}</p>
@@ -1610,11 +1566,11 @@ const ExamPracticeProblems = React.memo(function ExamPracticeProblems() {
   
   return (
     <VisualizationSection>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <h3 className="font-bold text-white" style={{ fontSize: typography.h2 }}>
           Exam Practice Problems
         </h3>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="text-sm text-neutral-400">
             Problem {currentProblem + 1} of {problems.length}
           </span>
@@ -1659,8 +1615,8 @@ const ExamPracticeProblems = React.memo(function ExamPracticeProblems() {
       >
         {/* Problem Header */}
         <div className="bg-gradient-to-r from-purple-900/20 to-blue-900/20 rounded-lg p-4 border border-purple-500/30">
-          <div className="flex justify-between items-start mb-3">
-            <div className="flex gap-3">
+          <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
+            <div className="flex flex-wrap gap-3">
               <span className="px-3 py-1 rounded-full text-xs font-semibold"
                 style={{
                   backgroundColor: problem.difficulty === 'Easy' ? `${colorScheme.chart.success}30` :
@@ -1864,10 +1820,10 @@ const CommonMistakes = React.memo(function CommonMistakes() {
         }}>
           <h4 className="font-semibold mb-2 flex items-center gap-2" style={{ color: colorScheme.chart.error }}>
             <XCircle className="w-5 h-5" />
-            Ignoring np ≥ 10 rule
+            Skipping the count check
           </h4>
           <p className="text-sm text-neutral-300">
-            The normal approximation requires both np ≥ 10 AND n(1-p) ≥ 10. 
+            For a Wald interval, check that you observed at least 10 successes and 10 failures.
             For small samples or extreme proportions, use exact binomial methods.
           </p>
         </div>
@@ -1918,6 +1874,7 @@ const LearningPathNavigation = React.memo(function LearningPathNavigation({ mode
               <button
                 key={key}
                 onClick={() => onModeChange(value)}
+                aria-pressed={isActive}
                 className={`relative p-4 rounded-lg border-2 transition-all ${
                   isActive 
                     ? 'bg-gradient-to-br border-current' 
@@ -1985,7 +1942,7 @@ const KeyTakeaways = React.memo(function KeyTakeaways() {
             </li>
             <li className="flex items-start gap-2">
               <span className="text-emerald-400">•</span>
-              <span>Large enough sample (np ≥ 10, n(1-p) ≥ 10)</span>
+              <span>At least 10 observed successes and 10 failures as a guideline</span>
             </li>
             <li className="flex items-start gap-2">
               <span className="text-emerald-400">•</span>
@@ -1997,8 +1954,8 @@ const KeyTakeaways = React.memo(function KeyTakeaways() {
       
       <div className="mt-4 p-3 bg-yellow-900/20 rounded border border-yellow-500/30">
         <p className="text-sm text-yellow-300">
-          <strong>Remember the Election Example:</strong> A 4-point lead in polls 
-          doesn't guarantee victory if the confidence intervals overlap!
+          In the two-candidate poll, 52% support gave A a four-point lead over B.
+          The 95% interval for A still included 50%.
         </p>
       </div>
     </div>
@@ -2011,10 +1968,10 @@ export default function ProportionConfidenceInterval() {
   
   return (
     <>
-      <Chapter5ReferenceSheet mode="floating" />
       <VisualizationContainer
         title="5.5 Proportion Confidence Intervals"
         description="From polls to population proportions"
+        className="interval-lesson !p-3 sm:!p-5 [&_.grid>*]:min-w-0"
       >
       <BackToHub chapter={5} />
       
@@ -2024,16 +1981,16 @@ export default function ProportionConfidenceInterval() {
       />
       
       {/* FOUNDATIONS Mode */}
-      <div style={{ display: mode === LEARNING_MODES.FOUNDATIONS ? 'block' : 'none' }}>
+      <ModePanel active={mode === LEARNING_MODES.FOUNDATIONS}>
         <div className="space-y-8">
           <MathematicalFoundations />
           <NormalApproximationTheory />
-          <NormalApproximationValidator />
+          <NormalApproximationValidator active={mode === LEARNING_MODES.FOUNDATIONS} />
         </div>
-      </div>
+      </ModePanel>
       
       {/* EXAMPLES Mode */}
-      <div style={{ display: mode === LEARNING_MODES.EXAMPLES ? 'block' : 'none' }}>
+      <ModePanel active={mode === LEARNING_MODES.EXAMPLES}>
         {/* Conceptual Introduction */}
         <div className="mb-6 p-6 bg-gradient-to-br from-purple-900/20 to-blue-900/20 rounded-lg border border-purple-700/50">
           <h2 className="text-2xl font-bold text-purple-400 mb-4">Why Proportions Are Different</h2>
@@ -2064,7 +2021,7 @@ export default function ProportionConfidenceInterval() {
               </div>
             </div>
             <p className="text-sm italic text-neutral-400">
-              This section teaches you to handle these unique challenges properly.
+              How could a poll put one candidate ahead and still be consistent with a tie?
             </p>
           </div>
         </div>
@@ -2077,10 +2034,10 @@ export default function ProportionConfidenceInterval() {
             }}
           />
         </div>
-      </div>
+      </ModePanel>
       
       {/* PRACTICE Mode */}
-      <div style={{ display: mode === LEARNING_MODES.PRACTICE ? 'block' : 'none' }}>
+      <ModePanel active={mode === LEARNING_MODES.PRACTICE}>
         <div className="space-y-8">
           <ProportionCIBuilder />
           <ExamPracticeProblems />
@@ -2089,7 +2046,7 @@ export default function ProportionConfidenceInterval() {
           <CommonMistakes />
           <KeyTakeaways />
         </div>
-      </div>
+      </ModePanel>
       
       {/* Section Complete - Standardized Component */}
       <SectionComplete chapter={5} />

@@ -26,16 +26,17 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-neutral-800 bg-neutral-900/95 backdrop-blur supports-[backdrop-filter]:bg-neutral-900/75">
-      <div className="container mx-auto px-2 min-[360px]:px-4">
-        <div className="flex h-16 items-center gap-2 min-[360px]:gap-3 sm:gap-4">
+      <div className="container relative mx-auto px-2 min-[420px]:px-4">
+        <div className="flex h-16 items-center gap-1 min-[360px]:gap-2 min-[420px]:gap-3 sm:gap-4">
           <SidebarTrigger />
           {/* Logo */}
-          <Link href="/" className="flex min-w-0 flex-1 items-center gap-2">
-            <span aria-hidden="true" className="h-6 w-6 shrink-0 bg-[url('/probability.svg')] bg-contain bg-no-repeat sm:h-7 sm:w-7" />
+          <Link href="/" className="flex min-w-0 flex-1 items-center gap-1 min-[360px]:gap-2">
+            <span aria-hidden="true" className="h-5 w-5 shrink-0 min-[360px]:h-6 min-[360px]:w-6 bg-[url('/probability.svg')] bg-contain bg-no-repeat sm:h-7 sm:w-7" />
             <span className="truncate text-sm font-bold text-white min-[360px]:text-base sm:text-xl">Probability Lab</span>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-2 sm:gap-4">
+            <div id="lesson-reference" className="empty:hidden" />
             {/* Progress Indicator */}
             {!loading && (
               <Link href="/progress" aria-label="View your learning progress" className="hidden lg:flex items-center space-x-2 rounded text-sm text-neutral-400 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-400">

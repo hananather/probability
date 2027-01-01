@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo, useId } from "react";
 import * as d3 from "@/utils/d3-utils";
 import { 
   VisualizationContainer, 
@@ -13,7 +13,7 @@ import SectionComplete from '@/components/ui/SectionComplete';
 import { Target, Activity, BarChart, RefreshCw, ChevronRight, AlertCircle, CheckCircle } from 'lucide-react';
 import { CIHypothesisTestingBridge } from './5-6-CIHypothesisTestingBridge';
 import { CIInterpretationTrainer } from './5-7-CIInterpretationTrainer';
-import { Chapter5ReferenceSheet } from '../reference-sheets/Chapter5ReferenceSheet';
+import { useChartWidth } from '@/hooks/useChartWidth';
 import { useMathJax } from '@/hooks/useMathJax';
 
 // Helper function for inverse normal CDF (quantileNormal approximation)
@@ -91,7 +91,7 @@ const FormulaSection = React.memo(function FormulaSection() {
           __html: `\\[CI = \\bar{x} \\pm z_{\\alpha/2} \\cdot \\frac{\\sigma}{\\sqrt{n}}\\]` 
         }} />
       </div>
-      <div className="mt-3 text-xs space-y-1 grid grid-cols-3 gap-2">
+      <div className="mt-3 text-xs space-y-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
         <p className="flex items-center gap-2">
           <span className="w-2 h-2 bg-blue-400 rounded-full"></span>
           <span dangerouslySetInnerHTML={{ __html: `\\(\\bar{x}\\)` }} /> = sample mean
@@ -185,7 +185,6 @@ const CriticalValuesExplorer = React.memo(({ isActive, onComplete }) => {
   const [confidence, setConfidence] = useState(95);
   const [showAreas, setShowAreas] = useState(true);
   const [hasInteracted, setHasInteracted] = useState(false);
-  const [hasInitialized, setHasInitialized] = useState(false);
   const svgRef = useRef(null);
   
   const alpha = 1 - confidence / 100;
@@ -198,189 +197,53 @@ const CriticalValuesExplorer = React.memo(({ isActive, onComplete }) => {
     { level: 99.9, z: 3.291 }
   ];
   
+  const width = useChartWidth(svgRef, isActive) || 600;
+  const controlId = useId();
+  const tailPercent = ((100 - confidence) / 2).toFixed(2);
+  const height = width < 450 ? 240 : 300;
   useEffect(() => {
-    if (!isActive) return;
-    
-    // Use a timeout to ensure DOM is ready
-    const initTimeout = setTimeout(() => {
-      if (!svgRef.current) return;
-      
-      const svg = d3.select(svgRef.current);
-      svg.selectAll("*").remove();
-      
-      const width = 600;
-      const height = 300;
-      const margin = { top: 20, right: 20, bottom: 40, left: 40 };
-      
-      if (!hasInitialized && isActive) {
-        setHasInitialized(true);
+    if (!isActive || !svgRef.current) return;
+    const svg = d3.select(svgRef.current);
+    svg.selectAll('*').remove();
+    const compact = width < 450;
+    const left = 32;
+    const bottom = height - 32;
+    const x = d3.scaleLinear().domain([-4, 4]).range([left, width - 20]);
+    const y = d3.scaleLinear().domain([0, 0.4]).range([bottom, 36]);
+    const density = z => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
+    const points = d3.range(-200, 201).map(step => step / 50);
+    svg.append('g').attr('transform', `translate(0,${bottom})`)
+      .call(d3.axisBottom(x).ticks(compact ? 4 : 8)).attr('font-size', 12);
+    svg.append('g').attr('transform', `translate(${left},0)`)
+      .call(d3.axisLeft(y).ticks(4)).attr('font-size', 12);
+    if (showAreas) {
+      const area = d3.area().x(z => x(z)).y0(bottom).y1(z => y(density(z)));
+      // Include both exact cutoffs, even when they fall between sampling points.
+      for (const [low, high, fill] of [
+        [-4, -criticalValue, '#ef4444'],
+        [-criticalValue, criticalValue, '#10b981'],
+        [criticalValue, 4, '#ef4444'],
+      ]) {
+        const interval = [low, ...points.filter(z => z > low && z < high), high];
+        svg.append('path').attr('d', area(interval)).attr('fill', fill).attr('opacity', 0.28);
       }
-    
-    const xScale = d3.scaleLinear()
-      .domain([-4, 4])
-      .range([margin.left, width - margin.right]);
-    
-    const yScale = d3.scaleLinear()
-      .domain([0, 0.4])
-      .range([height - margin.bottom, margin.top]);
-    
-    // Grid
-    svg.append("g")
-      .attr("class", "grid")
-      .attr("transform", `translate(0,${height - margin.bottom})`)
-      .call(d3.axisBottom(xScale).tickSize(-height + margin.top + margin.bottom).tickFormat(""))
-      .style("stroke-dasharray", "3,3")
-      .style("opacity", 0.3)
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Axes
-    svg.append("g")
-      .attr("transform", `translate(0,${height - margin.bottom})`)
-      .call(d3.axisBottom(xScale))
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    svg.append("g")
-      .attr("transform", `translate(${margin.left},0)`)
-      .call(d3.axisLeft(yScale).ticks(5))
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Normal distribution
-    const normalPdf = (x) => (1 / Math.sqrt(2 * Math.PI)) * Math.exp(-0.5 * x * x);
-    
-    const lineData = d3.range(-4, 4.1, 0.1).map(x => ({
-      x: x,
-      y: normalPdf(x)
-    }));
-    
-    const line = d3.line()
-      .x(d => xScale(d.x))
-      .y(d => yScale(d.y))
-      .curve(d3.curveBasis);
-    
-    svg.append("path")
-      .datum(lineData)
-      .attr("fill", "none")
-      .attr("stroke", "#8b5cf6")
-      .attr("stroke-width", 2)
-      .attr("d", line)
-      .style("opacity", 0)
-      .transition()
-      .duration(1000)
-      .style("opacity", 1);
-    
-    // Shaded areas with animation
-    if (showAreas) {
-      const area = d3.area()
-        .x(d => xScale(d.x))
-        .y0(height - margin.bottom)
-        .y1(d => yScale(d.y))
-        .curve(d3.curveBasis);
-      
-      // Left tail
-      const leftTailData = lineData.filter(d => d.x <= -criticalValue);
-      svg.append("path")
-        .datum(leftTailData)
-        .attr("fill", "#ef4444")
-        .attr("opacity", 0)
-        .attr("d", area)
-        .transition()
-        .delay(500)
-        .duration(800)
-        .attr("opacity", 0.3);
-      
-      // Right tail
-      const rightTailData = lineData.filter(d => d.x >= criticalValue);
-      svg.append("path")
-        .datum(rightTailData)
-        .attr("fill", "#ef4444")
-        .attr("opacity", 0)
-        .attr("d", area)
-        .transition()
-        .delay(500)
-        .duration(800)
-        .attr("opacity", 0.3);
-      
-      // Center area
-      const centerData = lineData.filter(d => d.x >= -criticalValue && d.x <= criticalValue);
-      svg.append("path")
-        .datum(centerData)
-        .attr("fill", "#10b981")
-        .attr("opacity", 0)
-        .attr("d", area)
-        .transition()
-        .delay(300)
-        .duration(800)
-        .attr("opacity", 0.2);
+      svg.append('text').attr('x', x(0)).attr('y', y(0.2)).attr('text-anchor', 'middle')
+        .attr('fill', '#6ee7b7').attr('font-size', compact ? 14 : 17).text(`${confidence}%`);
     }
-    
-    // Critical value lines with animation
-    [-criticalValue, criticalValue].forEach((cv, i) => {
-      svg.append("line")
-        .attr("x1", xScale(cv))
-        .attr("x2", xScale(cv))
-        .attr("y1", height - margin.bottom)
-        .attr("y2", height - margin.bottom)
-        .attr("stroke", "#ef4444")
-        .attr("stroke-width", 2)
-        .attr("stroke-dasharray", "5,5")
-        .transition()
-        .delay(800 + i * 200)
-        .duration(600)
-        .attr("y1", margin.top);
-      
-      svg.append("text")
-        .attr("x", xScale(cv))
-        .attr("y", margin.top - 5)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#ef4444")
-        .attr("font-weight", "bold")
-        .text(`${cv > 0 ? '+' : ''}${cv.toFixed(3)}`)
-        .style("opacity", 0)
-        .transition()
-        .delay(1200 + i * 200)
-        .duration(400)
-        .style("opacity", 1);
-    });
-    
-    // Probability labels
-    if (showAreas) {
-      svg.append("text")
-        .attr("x", xScale(0))
-        .attr("y", yScale(0.2))
-        .attr("text-anchor", "middle")
-        .attr("fill", "#10b981")
-        .attr("font-weight", "bold")
-        .attr("font-size", "18px")
-        .text(`${confidence}%`)
-        .style("opacity", 0)
-        .transition()
-        .delay(1000)
-        .duration(500)
-        .style("opacity", 1);
-      
-      [-3, 3].forEach((x, i) => {
-        svg.append("text")
-          .attr("x", xScale(x))
-          .attr("y", yScale(0.05))
-          .attr("text-anchor", "middle")
-          .attr("fill", "#ef4444")
-          .attr("font-size", "12px")
-          .text(`${(alpha / 2 * 100).toFixed(1)}%`)
-          .style("opacity", 0)
-          .transition()
-          .delay(1200 + i * 100)
-          .duration(400)
-          .style("opacity", 1);
-      });
+    const line = d3.line().x(z => x(z)).y(z => y(density(z)));
+    svg.append('path').attr('fill', 'none').attr('stroke', '#8b5cf6')
+      .attr('stroke-width', 2).attr('d', line(points));
+    for (const z of [-criticalValue, criticalValue]) {
+      svg.append('line').attr('x1', x(z)).attr('x2', x(z))
+        .attr('y1', 27).attr('y2', bottom).attr('stroke', '#ef4444')
+        .attr('stroke-width', 2).attr('stroke-dasharray', '5,5');
+      svg.append('text').attr('x', Math.min(width - 26, x(z))).attr('y', 17)
+        .attr('text-anchor', 'middle').attr('fill', '#ef4444').attr('font-weight', 'bold').attr('font-size', compact ? 12 : 14)
+        .text(`${z > 0 ? '+' : ''}${z.toFixed(3)}`);
     }
-    }, 100); // Small delay to ensure DOM is ready
-    
-    return () => clearTimeout(initTimeout);
-  }, [confidence, criticalValue, showAreas, isActive, hasInitialized]);
-  
+  }, [confidence, criticalValue, showAreas, width, height, isActive]);
+
+
   useEffect(() => {
     if (hasInteracted && isActive) {
       const timer = setTimeout(() => onComplete?.(), 2000);
@@ -399,8 +262,12 @@ const CriticalValuesExplorer = React.memo(({ isActive, onComplete }) => {
           Critical Values Explorer
         </h3>
         
-        <GraphContainer>
-          <svg ref={svgRef} width="100%" height="300" viewBox="0 0 600 300" />
+        <GraphContainer height="auto">
+          <svg ref={svgRef} width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img"
+            aria-label={`Standard normal density with critical values at ±${criticalValue.toFixed(3)}. The central area is ${confidence}%.`} />
+          {showAreas && <p className="text-sm text-neutral-300">
+            The middle {confidence}% lies between the dashed lines. Each tail contains {tailPercent}%.
+          </p>}
         </GraphContainer>
         
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
@@ -437,12 +304,13 @@ const CriticalValuesExplorer = React.memo(({ isActive, onComplete }) => {
         </div>
         
         <ControlGroup>
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-300 mb-1">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="min-w-0 basis-full md:flex-1">
+              <label htmlFor={controlId + '-level'} className="block text-sm font-medium text-gray-300 mb-1">
                 Confidence Level: {confidence}%
               </label>
               <input
+                id={controlId + '-level'}
                 type="range"
                 min="80"
                 max="99.9"
@@ -460,6 +328,7 @@ const CriticalValuesExplorer = React.memo(({ isActive, onComplete }) => {
               {[90, 95, 99].map(level => (
                 <button
                   key={level}
+                  aria-pressed={confidence === level}
                   onClick={() => {
                     setConfidence(level);
                     setHasInteracted(true);
@@ -544,6 +413,7 @@ const CalculationSteps = React.memo(function CalculationSteps({ sigma, n, xBar, 
 
 // Interactive CI Builder
 const InteractiveCIBuilder = React.memo(({ isActive }) => {
+  const controlId = useId();
   const contentRef = useRef(null);
   const [n, setN] = useState(64);
   const [sigma, setSigma] = useState(72);
@@ -579,10 +449,11 @@ const InteractiveCIBuilder = React.memo(({ isActive }) => {
               
               <div className="space-y-3">
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                  <label htmlFor={controlId + '-mean'} className="block text-sm font-medium text-gray-300 mb-1">
                     Sample Mean (x̄): {xBar}
                   </label>
                   <input
+                    id={controlId + '-mean'}
                     type="range"
                     min="300"
                     max="450"
@@ -594,10 +465,11 @@ const InteractiveCIBuilder = React.memo(({ isActive }) => {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                  <label htmlFor={controlId + '-sd'} className="block text-sm font-medium text-gray-300 mb-1">
                     Population SD (σ): {sigma}
                   </label>
                   <input
+                    id={controlId + '-sd'}
                     type="range"
                     min="10"
                     max="100"
@@ -608,10 +480,11 @@ const InteractiveCIBuilder = React.memo(({ isActive }) => {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                  <label htmlFor={controlId + '-size'} className="block text-sm font-medium text-gray-300 mb-1">
                     Sample Size (n): {n}
                   </label>
                   <input
+                    id={controlId + '-size'}
                     type="range"
                     min="5"
                     max="200"
@@ -622,10 +495,11 @@ const InteractiveCIBuilder = React.memo(({ isActive }) => {
                 </div>
                 
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
+                  <label htmlFor={controlId + '-level'} className="block text-sm font-medium text-gray-300 mb-1">
                     Confidence Level: {confidence}%
                   </label>
                   <input
+                    id={controlId + '-level'}
                     type="range"
                     min="80"
                     max="99"
@@ -823,7 +697,7 @@ const RealWorldInterpretationModule = React.memo(function RealWorldInterpretatio
           Real-World Interpretation
         </h3>
         
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           {scenarios.map((s, i) => (
             <button
               key={s.id}
@@ -981,7 +855,7 @@ const ParameterEffectsExplorer = React.memo(({ isActive }) => {
           Parameter Effects Explorer
         </h3>
         
-        <div className="flex gap-2 mb-4">
+        <div className="flex flex-wrap gap-2 mb-4">
           {['n', 'sigma', 'confidence'].map(param => (
             <button
               key={param}
@@ -1124,8 +998,8 @@ export default function ConfidenceIntervalKnownVariance() {
   
   return (
     <>
-      <Chapter5ReferenceSheet mode="floating" />
       <VisualizationContainer
+        className="interval-lesson !p-3 sm:!p-5 [&_.grid>*]:min-w-0"
         title="5.2 Confidence Intervals (σ Known)"
         description="Master confidence interval construction when population variance is known"
       >
@@ -1165,7 +1039,7 @@ export default function ConfidenceIntervalKnownVariance() {
       
       {/* Practice Component Navigation */}
       <VisualizationSection className="bg-gradient-to-r from-amber-900/20 to-orange-900/20 border border-amber-600/30 rounded-lg p-6 mb-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-xl font-bold text-amber-400 mb-2">Practice Before Moving On</h3>
             <p className="text-neutral-300 text-sm">

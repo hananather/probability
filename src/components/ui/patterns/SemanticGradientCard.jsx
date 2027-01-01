@@ -61,12 +61,12 @@ export function SemanticGradientCard({
   const currentTheme = themes[theme] || themes.neutral;
 
   return (
-    <div ref={contentRef} className={cn("bg-neutral-900/50 rounded-lg p-4", className)}>
+    <div ref={contentRef} className={cn("min-w-0 bg-neutral-900/50 rounded-lg p-3 sm:p-4", className)}>
       <h4 className={`font-bold mb-3 ${currentTheme.title}`}>{title}</h4>
       <div className="text-sm text-neutral-300">
         {description && <p className="mb-2">{description}</p>}
         {formula && (
-          <div className={`text-center my-3 ${currentTheme.formula} overflow-x-auto`}>
+          <div className={`text-center my-3 ${currentTheme.formula} overflow-x-auto`} tabIndex={0} role="region" aria-label={`Formula for ${title}`}>
             <span dangerouslySetInnerHTML={{ __html: formula }} />
           </div>
         )}
@@ -105,11 +105,11 @@ export function SemanticGradientGrid({ title, theme = 'teal', children, classNam
   };
 
   return (
-    <div ref={contentRef} className={cn("bg-neutral-800/30 rounded-lg p-6", className)}>
+    <div ref={contentRef} className={cn("min-w-0 bg-neutral-800/30 rounded-lg p-3 sm:p-6", className)}>
       <h3 className={`text-xl font-bold mb-6 ${themeColors[theme] || themeColors.teal}`}>
         {title}
       </h3>
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {children}
       </div>
     </div>

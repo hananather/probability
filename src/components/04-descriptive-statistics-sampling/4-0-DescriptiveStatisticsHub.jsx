@@ -6,7 +6,6 @@ import { motion } from "framer-motion";
 import { Card } from "../ui/card";
 import { createColorScheme } from "@/lib/design-system";
 import { useMathJax } from "../../hooks/useMathJax";
-import { Chapter4ReferenceSheet } from "../reference-sheets/Chapter4ReferenceSheet";
 import { 
   BarChart, TrendingUp, Activity, PieChart,
   Calculator, Sigma, LineChart, GitBranch, Sparkles
@@ -618,8 +617,6 @@ export default function DescriptiveStatisticsHub() {
           hideHeader={true}
         />
 
-        {/* Floating Reference Sheet */}
-        <Chapter4ReferenceSheet mode="floating" />
       </div>
     </div>
   );
