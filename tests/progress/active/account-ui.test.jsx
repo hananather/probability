@@ -56,14 +56,14 @@ it('names the account destination and requires explicit preview plus confirmatio
   expect(f.accounts.get(A).getSnapshot().data.activities).toEqual({});
   await click(screen.getByRole('button', { name: 'Review guest progress' }));
   await screen.findByRole('heading', { name: 'Add guest records to this account' });
-  expect(screen.getByRole('heading', { name: 'Add guest records to this account' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Add guest records to this account' })).toHaveFocus());
   expect(screen.getByText(/1 studied-module records and 0 quiz attempts/)).toBeInTheDocument();
   expect(screen.getByText('Destination: alice@example.test')).toBeInTheDocument();
   expect(f.accounts.get(A).getSnapshot().data.activities).toEqual({});
   await click(screen.getByRole('button', { name: 'Add these guest records' }));
   await waitFor(() => expect(f.accounts.get(A).getSnapshot().data.activities[ACTIVITY]).toBeDefined());
   await screen.findByText('Guest records were saved to this account in this browser. Check the account sync status for cloud acknowledgement.');
-  expect(screen.getByRole('button', { name: 'Review guest progress' })).toHaveFocus();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Review guest progress' })).toHaveFocus());
   expect(f.guest.getSnapshot().data.activities[ACTIVITY]).toBeDefined();
 });
 
