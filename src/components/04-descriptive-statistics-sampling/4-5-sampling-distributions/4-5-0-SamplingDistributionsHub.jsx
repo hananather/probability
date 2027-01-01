@@ -1,13 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import React, { useState } from "react";
 import { VisualizationContainer } from "@/components/ui/VisualizationContainer";
 import { cn } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
-import SamplingDistributionsInteractive from "./4-5-1-SamplingDistributionsInteractive";
-import SamplingDistributionsTheory from "./4-5-2-SamplingDistributionsTheory";
-import SamplingDistributionsVisual from "./4-5-3-SamplingDistributionsVisual";
 import { TrendingUp, BookOpen, Eye, ChevronLeft } from "lucide-react";
+
+const loading = () => <p role="status" className="py-6 text-neutral-300">Loading lesson…</p>;
+const SamplingDistributionsInteractive = dynamic(() => import("./4-5-1-SamplingDistributionsInteractive"), { loading });
+const SamplingDistributionsTheory = dynamic(() => import("./4-5-2-SamplingDistributionsTheory"), { loading });
+const SamplingDistributionsVisual = dynamic(() => import("./4-5-3-SamplingDistributionsVisual"), { loading });
 
 // Learning paths configuration
 const learningPaths = [

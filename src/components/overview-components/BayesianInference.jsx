@@ -363,7 +363,7 @@ export default function BayesianInference() {
       .attr("x", (d, i) => x(i) + x.bandwidth() / 2)
       .attr("y", d => y(d) - 5)
       .attr("text-anchor", "middle")
-      .attr("fill", "#18181b")
+      .attr("fill", "#f3f4f6")
       .text(d => round(d, 2));
   }, [p_d, p_h]);
 
@@ -391,15 +391,14 @@ export default function BayesianInference() {
       .call(d3.axisBottom(x).tickFormat(i => labelsArr[i]));
     // Drag handler
     const drag = d3.drag()
-      .on("drag", function(event, d, i) {
-        const val = Math.max(0, Math.min(y.invert(event.y), 1));
-        const newP = i === 1 ? val : 1 - val;
+      .on("drag", function(event) {
+        const [, pointerY] = d3.pointer(event, g.node());
+        const val = Math.max(0, Math.min(y.invert(pointerY), 1));
+        const newP = this.dataset.outcome === "disease" ? val : 1 - val;
         probs = [1 - newP, newP];
         updatePrior(probs, 0);
-        setP(newP);
-        setM(0);
-        setPatients(generatePatients(200, newP, p_d, p_h));
-      });
+      })
+      .on("end", () => setP(probs[1]));
     // Update function
     function updatePrior(data, time) {
       // Bars
@@ -407,6 +406,7 @@ export default function BayesianInference() {
       rects.enter()
         .append("rect")
         .attr("class", "prior-bar")
+        .attr("data-outcome", (_, i) => i === 1 ? "disease" : "healthy")
         .attr("x", (d, i) => x(i))
         .attr("width", x.bandwidth())
         .attr("y", y(0))
@@ -427,7 +427,7 @@ export default function BayesianInference() {
         .attr("x", (d, i) => x(i) + x.bandwidth() / 2)
         .attr("y", y(0) - 5)
         .attr("text-anchor", "middle")
-        .attr("fill", "#18181b")
+        .attr("fill", "#f3f4f6")
         .merge(labelsSel)
         .transition().duration(time)
           .attr("y", d => y(d) - 5)
@@ -443,7 +443,7 @@ export default function BayesianInference() {
     const pos = (1 - p) * p_h + p * p_d;
     const neg = 1 - pos;
     return (
-      <div className="flex flex-wrap gap-8 mt-4 justify-center">
+      <div className="flex flex-wrap gap-8 mt-4 justify-center max-sm:[&_th]:px-2 max-sm:[&_td]:px-2">
         <table id="marginal" className="table-auto border-collapse border border-neutral-600 rounded-lg overflow-hidden shadow-lg text-white text-sm">
           <caption className="text-xs text-neutral-400 mb-2">Marginal Probabilities</caption>
           <thead className="bg-neutral-700">
@@ -471,13 +471,13 @@ export default function BayesianInference() {
           <tbody>
             <tr>
               <th className="px-6 py-3 bg-neutral-700">Healthy</th>
-              <td id="h_n" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{neg > 0 ? round((1 - p) * (1 - p_h) / neg, 3) : "0.000"}</td>
-              <td id="h_p" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{pos > 0 ? round((1 - p) * p_h / pos, 3) : "0.000"}</td>
+              <td id="h_n" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{neg > 0 ? round((1 - p) * (1 - p_h) / neg, 3) : "Undefined"}</td>
+              <td id="h_p" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{pos > 0 ? round((1 - p) * p_h / pos, 3) : "Undefined"}</td>
             </tr>
             <tr>
               <th className="px-6 py-3 bg-neutral-700">Disease</th>
-              <td id="d_n" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{neg > 0 ? round(p * (1 - p_d) / neg, 3) : "0.000"}</td>
-              <td id="d_p" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{pos > 0 ? round(p * p_d / pos, 3) : "0.000"}</td>
+              <td id="d_n" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{neg > 0 ? round(p * (1 - p_d) / neg, 3) : "Undefined"}</td>
+              <td id="d_p" className="px-6 py-3 hover:bg-neutral-600/50 cursor-pointer transition-colors font-mono">{pos > 0 ? round(p * p_d / pos, 3) : "Undefined"}</td>
             </tr>
           </tbody>
         </table>
@@ -539,15 +539,15 @@ export default function BayesianInference() {
       </div>
       <h3 className="text-lg font-semibold text-white">Bayesian Inference Simulation</h3>
       <div className="flex flex-wrap gap-8">
-        <div className="bg-neutral-900 rounded-lg p-4">
+        <div className="max-w-full min-w-0 bg-neutral-900 rounded-lg p-4">
           <h4 className="text-white mb-1 font-medium text-sm">Prior Probabilities</h4>
           <p className="text-xs text-neutral-500 mb-2">Drag bars to adjust disease prevalence</p>
-          <svg ref={priorRef} style={{ width: 300, height: 150 }} />
+          <svg ref={priorRef} className="h-auto w-[300px] max-w-full" />
         </div>
-        <div className="bg-neutral-900 rounded-lg p-4">
+        <div className="max-w-full min-w-0 bg-neutral-900 rounded-lg p-4">
           <h4 className="text-white mb-1 font-medium text-sm">Test Characteristics</h4>
           <p className="text-xs text-neutral-500 mb-2">Drag bars to adjust test accuracy</p>
-          <svg ref={likelihoodRef} style={{ width: 300, height: 150 }} />
+          <svg ref={likelihoodRef} className="h-auto w-[300px] max-w-full" />
         </div>
       </div>
       <div className="w-full" style={{ maxWidth: 800, margin: "auto" }}>
@@ -556,7 +556,7 @@ export default function BayesianInference() {
           <svg ref={svgRef} style={{ width: "100%", height: 500 }} />
         </div>
       </div>
-      <div className="flex gap-3 items-center justify-center mt-4 mb-2">
+      <div className="flex flex-wrap gap-3 items-center justify-center mt-4 mb-2">
         <button 
           className="px-4 py-2 text-sm font-semibold text-white rounded-md transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed transform hover:-translate-y-0.5"
           style={{ 

@@ -1,13 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import React, { useState } from "react";
 import { VisualizationContainer } from "@/components/ui/VisualizationContainer";
 import { cn } from "@/lib/design-system";
 import { Button } from "@/components/ui/button";
-import CLTGateway from "./4-6-1-CLTGateway";
-import CLTProperties from "./4-6-2-CLTProperties";
-import CLTSimulation from "./4-6-3-CLTSimulation";
 import { Activity, Sparkles, FlaskConical, ChevronLeft } from "lucide-react";
+
+const loading = () => <p role="status" className="py-6 text-neutral-300">Loading lesson…</p>;
+const CLTGateway = dynamic(() => import("./4-6-1-CLTGateway"), { loading });
+const CLTProperties = dynamic(() => import("./4-6-2-CLTProperties"), { loading });
+const CLTSimulation = dynamic(() => import("./4-6-3-CLTSimulation"), { loading });
 
 // Learning paths configuration
 const learningPaths = [
@@ -36,13 +39,13 @@ const learningPaths = [
   {
     id: 'simulation',
     title: '3. CLT Simulation Lab',
-    description: 'See the CLT in action! Experiment with different populations and watch the magic happen.',
+    description: 'Change the population shape and sample size, then compare the sample means with a normal curve.',
     icon: FlaskConical,
     color: 'from-indigo-500 to-purple-500',
     component: CLTSimulation,
     difficulty: 'Intermediate',
     duration: '15 min',
-    concepts: ['Interactive simulation', 'Different distributions', 'Sample size effects', 'Visual proof']
+    concepts: ['Interactive simulation', 'Different distributions', 'Sample size effects', 'Normal approximation']
   }
 ];
 
@@ -72,21 +75,19 @@ const CLTHub = () => {
   return (
     <VisualizationContainer
       title="4.6 Central Limit Theorem"
-      description="Statistics' most important and magical result"
+      description="How sample size affects the distribution of the mean"
     >
       <div className="mb-8 p-6 bg-gradient-to-r from-cyan-900/20 to-blue-900/20 rounded-lg border border-cyan-600/30">
-        <h2 className="text-xl font-semibold mb-3 text-cyan-400">The Magic of Statistics</h2>
+        <h2 className="text-xl font-semibold mb-3 text-cyan-400">From observations to averages</h2>
         <p className="text-gray-300 mb-4">
-          The Central Limit Theorem (CLT) is arguably the most important theorem in statistics. 
-          It tells us that sample means follow a normal distribution, regardless of the shape of the 
-          original population. This remarkable property enables almost all of statistical inference.
+          A single observation can come from a skewed distribution. What happens to the shape and spread of the sample mean as you average more independent observations?
         </p>
         
         <div className="mt-4 p-4 bg-blue-900/30 rounded-lg border border-blue-600/30">
           <p className="text-sm text-blue-300">
-            <strong className="text-blue-400">The Theorem:</strong> For a population with mean μ and 
-            finite variance σ², the distribution of sample means approaches a normal distribution 
-            with mean μ and variance σ²/n as the sample size n increases.
+            <strong className="text-blue-400">Central limit theorem.</strong> For independent observations from the same distribution with mean μ and finite, positive variance σ²,
+            the standardized sample mean (X̄ − μ) / (σ / √n) approaches a standard normal distribution as n increases.
+            For large n, we can approximate the distribution of X̄ by a normal distribution with mean μ and variance σ²/n.
           </p>
         </div>
       </div>
@@ -166,7 +167,7 @@ const CLTHub = () => {
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-cyan-500 mt-1">•</span>
-                <span>Works for any population distribution (with finite variance)</span>
+                <span>Applies to independent draws from the same population with finite, positive variance</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-cyan-500 mt-1">•</span>
@@ -180,7 +181,7 @@ const CLTHub = () => {
             <ul className="text-sm text-gray-300 space-y-2">
               <li className="flex items-start gap-2">
                 <span className="text-blue-500 mt-1">•</span>
-                <span>Sample size matters: n ≥ 30 is often sufficient</span>
+                <span>More skewed populations can require larger samples</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-blue-500 mt-1">•</span>
@@ -188,7 +189,7 @@ const CLTHub = () => {
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-blue-500 mt-1">•</span>
-                <span>Foundation for all parametric statistics</span>
+                <span>More repetitions refine the histogram at a fixed sample size</span>
               </li>
             </ul>
           </div>

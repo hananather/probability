@@ -1,36 +1,16 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import CLTSimulation from "@/components/shared/CLTSimulation";
 import { Card, CardContent } from "@/components/ui/card";
-import { ArrowDown, Eye, Sparkles, TrendingUp, BarChart3, Lightbulb } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ArrowDown, Eye, Sparkles, Lightbulb } from "lucide-react";
 
 export default function WhatAreSamplingDistributionsVisualFirst() {
-  const [animationStage, setAnimationStage] = useState(0);
   const [sampleCount, setSampleCount] = useState(0);
-  const animationRef = useRef(null);
-
-  // Monitor animation progress
-  useEffect(() => {
-    const checkProgress = setInterval(() => {
-      if (animationRef.current) {
-        const svgElement = animationRef.current.querySelector('svg');
-        if (svgElement) {
-          const bars = svgElement.querySelectorAll('.bar');
-          setSampleCount(bars.length);
-          
-          // Update animation stage based on sample count
-          if (bars.length === 0) setAnimationStage(0);
-          else if (bars.length < 5) setAnimationStage(1);
-          else if (bars.length < 15) setAnimationStage(2);
-          else if (bars.length < 30) setAnimationStage(3);
-          else setAnimationStage(4);
-        }
-      }
-    }, 500);
-
-    return () => clearInterval(checkProgress);
-  }, []);
+  const hint = sampleCount === 0
+    ? 'Choose “Drop Samples” to see where the first sample mean falls.'
+    : sampleCount === 1
+      ? 'One sample mean is on the chart. Where do you expect the next one to fall?'
+      : `You’ve collected ${sampleCount} sample means. Keep n fixed and draw more samples to see the shape more clearly.`;
 
   return (
     <div className="w-full space-y-6">
@@ -40,77 +20,12 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
         <p className="text-lg text-neutral-300">Watch the pattern emerge, then we'll explain what you're seeing</p>
       </div>
 
-      {/* Visual-First: CLT Animation takes center stage */}
-      <div className="relative" ref={animationRef}>
-        <CLTSimulation />
-        
-        {/* Contextual Annotations that appear as animation progresses */}
-        <div className="absolute inset-0 pointer-events-none">
-          {/* Initial prompt */}
-          {animationStage === 0 && (
-            <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-neutral-900/95 p-4 rounded-lg border border-purple-500/50 max-w-sm animate-pulse">
-              <div className="flex items-center gap-2 text-purple-400">
-                <Eye className="w-5 h-5" />
-                <span className="font-semibold">Click "Drop Samples" to begin!</span>
-              </div>
-              <p className="text-sm text-neutral-300 mt-1">
-                Watch what happens when we repeatedly take samples...
-              </p>
-            </div>
-          )}
-
-          {/* First samples annotation */}
-          {animationStage === 1 && (
-            <div className="absolute top-1/3 right-10 bg-neutral-900/95 p-3 rounded-lg border border-yellow-500/50 max-w-xs">
-              <div className="flex items-center gap-2 text-yellow-400 mb-1">
-                <Sparkles className="w-4 h-4" />
-                <span className="font-semibold text-sm">First Pattern Emerging!</span>
-              </div>
-              <p className="text-xs text-neutral-300">
-                Each bar represents how often we get a particular sample mean
-              </p>
-            </div>
-          )}
-
-          {/* Pattern recognition */}
-          {animationStage === 2 && (
-            <div className="absolute bottom-1/3 left-10 bg-neutral-900/95 p-3 rounded-lg border border-green-500/50 max-w-xs">
-              <div className="flex items-center gap-2 text-green-400 mb-1">
-                <TrendingUp className="w-4 h-4" />
-                <span className="font-semibold text-sm">See the Shape?</span>
-              </div>
-              <p className="text-xs text-neutral-300">
-                Notice how the bars are forming a bell-shaped curve centered around the middle!
-              </p>
-            </div>
-          )}
-
-          {/* Near completion */}
-          {animationStage === 3 && (
-            <div className="absolute top-1/2 right-10 transform -translate-y-1/2 bg-neutral-900/95 p-3 rounded-lg border border-blue-500/50 max-w-xs">
-              <div className="flex items-center gap-2 text-blue-400 mb-1">
-                <BarChart3 className="w-4 h-4" />
-                <span className="font-semibold text-sm">Almost There!</span>
-              </div>
-              <p className="text-xs text-neutral-300">
-                The more samples we take, the clearer the pattern becomes. This is the sampling distribution!
-              </p>
-            </div>
-          )}
-
-          {/* Completion celebration */}
-          {animationStage === 4 && sampleCount >= 30 && (
-            <div className="absolute top-20 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-purple-900/95 to-blue-900/95 p-4 rounded-lg border border-purple-500/50 max-w-md">
-              <div className="flex items-center gap-2 text-white mb-1">
-                <Lightbulb className="w-5 h-5 text-yellow-400" />
-                <span className="font-bold">The Magic of Sampling Distributions!</span>
-              </div>
-              <p className="text-sm text-neutral-200">
-                You've just witnessed the Central Limit Theorem in action. The distribution of sample means forms a predictable pattern!
-              </p>
-            </div>
-          )}
-        </div>
+      <div className="space-y-3">
+        <CLTSimulation onSampleCountChange={setSampleCount} />
+        <p className="flex items-start gap-2 rounded-lg border border-purple-500/50 bg-neutral-900 p-3 text-sm text-neutral-300">
+          <Lightbulb className="h-5 w-5 shrink-0 text-purple-400" aria-hidden="true" />
+          {hint}
+        </p>
       </div>
 
       {/* Educational content follows the visualization */}
@@ -129,7 +44,7 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
                 </div>
                 <div>
                   <p className="text-neutral-300">
-                    <span className="font-semibold text-white">Original Distribution (Top):</span> We started with a Beta distribution - notice it's skewed, not bell-shaped.
+                    <span className="font-semibold text-white">Original Distribution (Top):</span> The default Beta(2, 5) distribution is right-skewed.
                   </p>
                 </div>
               </div>
@@ -151,7 +66,7 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
                 </div>
                 <div>
                   <p className="text-neutral-300">
-                    <span className="font-semibold text-white">The Pattern (Bottom):</span> The histogram of sample means formed a bell-shaped curve - this is the sampling distribution!
+                    <span className="font-semibold text-white">The Pattern (Bottom):</span> The histogram estimates the sampling distribution of the mean for the chosen n.
                   </p>
                 </div>
               </div>
@@ -176,13 +91,13 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
               </p>
               
               <p>
-                <span className="font-semibold text-white">Universal Truth:</span> This happens regardless of the original distribution's shape (as long as we take large enough samples).
+                <span className="font-semibold text-white">Sampling Conditions:</span> Here each sample contains n independent draws from the same Beta distribution.
               </p>
               
               <div className="mt-4 p-3 bg-gradient-to-r from-purple-900/30 to-blue-900/30 rounded-lg border border-purple-500/30">
                 <p className="text-xs font-semibold text-purple-300 uppercase tracking-wide mb-1">Key Insight</p>
                 <p className="text-sm text-white">
-                  The sampling distribution of the mean is approximately normal, centered at the population mean, with a spread that decreases as sample size increases.
+                  Increasing n reduces the spread of the sample means. Drawing more samples at the same n improves the histogram’s estimate of that spread.
                 </p>
               </div>
             </div>
@@ -229,10 +144,10 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
           <div className="mt-6 p-4 bg-blue-900/20 rounded-lg border border-blue-500/30">
             <h4 className="text-sm font-semibold text-blue-400 mb-2">Central Limit Theorem</h4>
             <p className="text-sm text-neutral-300">
-              For large enough sample sizes (typically n ≥ 30), the sampling distribution of X̄ is approximately normal:
+              For large n, the distribution of X̄ is approximately normal. How large n must be depends on the population shape.
             </p>
             <div className="mt-2 text-center font-mono text-white">
-              X̄ ~ N(μ, σ²/n)
+              X̄ is approximately N(μ, σ²/n)
             </div>
           </div>
         </CardContent>
@@ -246,13 +161,13 @@ export default function WhatAreSamplingDistributionsVisualFirst() {
             <div className="space-y-2">
               <p className="font-semibold text-purple-300">🔬 Experiment 1: Sample Size</p>
               <p className="text-neutral-300">
-                Increase n from 1 to 50. Watch how the sampling distribution becomes narrower and more bell-shaped.
+                Draw samples at n = 1 and again at n = 50. Compare the spread of the sample means.
               </p>
             </div>
             <div className="space-y-2">
               <p className="font-semibold text-blue-300">🔬 Experiment 2: Distribution Shape</p>
               <p className="text-neutral-300">
-                Change α and β to create different Beta shapes. Notice the sampling distribution still becomes normal!
+                Change α and β. For which shapes does the normal curve fit the histogram best at the same n?
               </p>
             </div>
           </div>
