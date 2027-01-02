@@ -1,0 +1,69 @@
+.figure {
+  container-type: inline-size;
+  margin: 0 0 2rem;
+  padding: clamp(1rem, 3vw, 1.65rem);
+  background: #111a29;
+  border: 1px solid #303d50;
+  border-radius: 12px;
+  color: #dde4ed;
+}
+.figure h2 { font-size: 1.25rem; font-weight: 650; line-height: 1.3; color: white; }
+.figure p { color: #bec9d6; margin: .5rem 0 1.25rem; line-height: 1.55; }
+.experiment {
+  display: grid;
+  grid-template-columns: 37fr 57fr;
+  align-items: center;
+  gap: 6%;
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+}
+.cards { display: grid; gap: 6px; grid-template-columns: repeat(5,1fr); margin: 7px 0 16px; }
+.cards span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #465876;
+  border-radius: 7px;
+  height: 43px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #b2d6ff;
+  background: #1c304b;
+}
+.cards[data-sample] span { background: #163836; border-color: #346961; color: #95efda; }
+.draw button {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  color: #c5fff2;
+  border: 1px solid #548e84;
+  background: #1c4643;
+  border-radius: 8px;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.draw button:hover { background: #24534f; }
+.draw button:focus-visible { outline: 2px solid #bffff2; outline-offset: 4px; }
+.distribution { text-align: center; }
+.plot { width: 100%; margin-top: 6px; }
+.plot text { fill: #d0d9e4; font-size: 14px; }
+.figure output { display: block; line-height: 1.55; }
+.figure output strong { color: #72e6cf; font-weight: 650; white-space: nowrap; }
+@container (max-width: 635px) {
+  .experiment { grid-template-columns: 1fr; gap: 1.5rem; }
+  .draw { width: min(100%, 352px); margin-inline: auto; }
+  .draw button { margin-inline: auto; }
+  .plot { max-width: 410px; margin-inline: auto; }
+  .figure output { font-size: .9rem; }
+}
+@container (max-width: 325px) {
+  .plot text { font-size: 19px; letter-spacing: -.4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-reduced-motion=true])) .cards[data-sample] span { animation: pick .26s var(--delay) both; }
+  :global(html:not([data-reduced-motion=true])) .marker { animation: indicate .32s .18s both; }
+}
+@keyframes pick { from { opacity: .48; transform: translateY(-5px); } }
+@keyframes indicate { from { transform: translateY(-9px); } }
