@@ -1,89 +1,36 @@
-'use client';
+import { useId } from 'react';
 
-import React, { useEffect, useRef } from 'react';
-import * as d3 from "@/utils/d3-utils";
+// Number of sequences giving k heads in ten independent, fair tosses.
+const counts = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
+const peak = (100 * counts[5] / 2 ** 10).toFixed(1);
 
-// Memoized factorial function
-const factorial = (n) => {
-  if (n <= 1) return 1;
-  let result = 1;
-  for (let i = 2; i <= n; i++) {
-    result *= i;
-  }
-  return result;
-};
-
-const Ch2Binomial = React.memo(({ isActive }) => {
-  const svgRef = useRef(null);
-  
-  useEffect(() => {
-    const svg = d3.select(svgRef.current);
-    svg.selectAll('*').remove();
-    
-    const width = 300;
-    const height = 200;
-    const margin = { top: 20, right: 20, bottom: 30, left: 40 };
-    
-    svg.attr('viewBox', `0 0 ${width} ${height}`);
-    
-    // Binomial distribution bars
-    const n = 10, p = 0.5;
-    const data = d3.range(n + 1).map(k => ({
-      k: k,
-      p: (factorial(n) / (factorial(k) * factorial(n - k))) * Math.pow(p, k) * Math.pow(1 - p, n - k)
-    }));
-    
-    const x = d3.scaleBand()
-      .domain(data.map(d => d.k))
-      .range([margin.left, width - margin.right])
-      .padding(0.1);
-    
-    const y = d3.scaleLinear()
-      .domain([0, d3.max(data, d => d.p)])
-      .range([height - margin.bottom, margin.top]);
-    
-    // Draw bars
-    data.forEach((d, index) => {
-      const bar = svg.append('rect')
-        .attr('class', 'bar')
-        .attr('x', x(d.k))
-        .attr('width', x.bandwidth())
-        .attr('fill', '#3b82f6');
-      
-      if (isActive) {
-        bar.attr('y', height - margin.bottom)
-          .attr('height', 0)
-          .transition()
-          .duration(800)
-          .delay(index * 50)
-          .attr('y', y(d.p))
-          .attr('height', height - margin.bottom - y(d.p));
-      } else {
-        bar.attr('y', y(d.p))
-          .attr('height', height - margin.bottom - y(d.p))
-          .attr('opacity', 0.7);
-      }
-    });
-    
-    // Add axis
-    const axis = svg.append('g')
-      .attr('transform', `translate(0,${height - margin.bottom})`)
-      .call(d3.axisBottom(x).tickFormat(d => d));
-    
-    if (isActive) {
-      axis.attr('opacity', 0)
-        .transition()
-        .delay(500)
-        .duration(500)
-        .attr('opacity', 1);
-    } else {
-      axis.attr('opacity', 0.5);
-    }
-  }, [isActive]);
-  
-  return <svg ref={svgRef} className="w-full h-full" />;
-});
-
-Ch2Binomial.displayName = 'Ch2Binomial';
-
-export default Ch2Binomial;
+export default function Ch2Binomial() {
+  const id = 'binomial' + useId().replace(/:/g, '');
+  return (
+    <svg viewBox="0 0 320 174">
+      <defs>
+        <pattern id={id} patternUnits="userSpaceOnUse" width="4" height="4">
+          <circle cx="2" cy="2" r="1.1" fill="#cce8ff" />
+        </pattern>
+      </defs>
+      <path d="M25 137H295" stroke="#808985" strokeWidth="1.2" />
+      {counts.map((count, k) => (
+        <g key={k} transform={`translate(${40 + 24 * k} 137)`}>
+          <rect x="-9" y={-count * .44} width="18" height={count * .44} rx={Math.min(count / 5, 2)}
+            fill="currentColor" opacity=".16" />
+          <g className="bin-bar" style={{ '--wait': Math.abs(5 - k) * 54 + 'ms' }}>
+            <rect x="-9" y={-count * .44} width="18" height={count * .44} rx={Math.min(count / 5, 2)}
+              fill="currentColor" opacity={k === 5 ? 1 : .48} />
+            {k !== 5 && <rect x="-9" y={-count * .44} width="18" height={count * .44} fill={`url(#${id})`} />}
+          </g>
+          <text x="0" y="17">{k}</text>
+        </g>
+      ))}
+      <g className="fig-result">
+        <path d="M160 22 Q187 8 223 19" fill="none" stroke="currentColor" strokeWidth="1.25" />
+        <text x="252" y="24">{peak}%</text>
+      </g>
+      <text x="160" y="173">Heads in 10 tosses</text>
+    </svg>
+  );
+}

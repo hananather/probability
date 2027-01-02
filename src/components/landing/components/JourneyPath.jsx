@@ -1,127 +1,74 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import { memo, useId, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { curveBasis, line } from '@/utils/d3-utils';
 import { usePageVisibility, useReducedMotion } from '@/hooks/useReducedMotion';
+import { chapterColors } from '../chapterColors';
+import { topics } from '../map/topics';
 
-const CHAPTERS = [
-  { name: 'Introduction', color: '#3b82f6', x: 40, y: 70 },
-  { name: 'Discrete', color: '#10b981', x: 25, y: 130 },
-  { name: 'Continuous', color: '#f59e0b', x: 55, y: 190 },
-  { name: 'Statistics', color: '#8b5cf6', x: 30, y: 250 },
-  { name: 'Estimation', color: '#f97316', x: 50, y: 310 },
-  { name: 'Hypothesis', color: '#ef4444', x: 35, y: 370 },
-  { name: 'Regression', color: '#06b6d4', x: 45, y: 430 }
-];
+const offsets = [50, 36, 64, 36, 64, 36, 50];
+const points = offsets.map((x, i) => ({ x, y: 30 + 60 * i }));
+const trail = points.map(({ x, y }, i) => !i ? `M${x} ${y}` :
+  `C${points[i - 1].x} ${y - 30} ${x} ${y - 30} ${x} ${y}`).join(' ');
 
-const JOURNEY_LINE = line().x(chapter => chapter.x).y(chapter => chapter.y).curve(curveBasis)(CHAPTERS);
-
-const JourneyPath = React.memo(({ currentSection, scrollProgress = 0 }) => {
-  const gradientId = `journey-gradient-${useId().replace(/:/g, '')}`;
-  const [hoveredIndex, setHoveredIndex] = useState(null);
-  const reducedMotion = useReducedMotion();
-  const pageVisible = usePageVisibility();
-  const activeIndex = Math.max(-1, Math.min(CHAPTERS.length - 1, currentSection));
+function JourneyPath({ currentSection, scrollProgress = 0, onPreview }) {
+  const id = 'trail' + useId().replace(/:/g, '');
+  const [hovered, setHovered] = useState(null);
+  const [focused, setFocused] = useState(null);
+  const reduced = useReducedMotion();
+  const visible = usePageVisibility();
+  const preview = hovered ?? focused;
+  const active = preview ?? currentSection;
   const progress = Math.max(0, Math.min(1, scrollProgress));
-  const scaledProgress = progress > 0 ? Math.min(1, progress * 0.9 + 0.05) : 0;
+
+  useEffect(() => { onPreview?.(preview); }, [onPreview, preview]);
+  useEffect(() => () => onPreview?.(null), [onPreview]);
 
   return (
-    <nav className="relative w-full h-full" aria-label="Chapter shortcuts">
-      <style>{`
-        @keyframes probability-journey-pulse {
-          0% { r: 9px; opacity: 0.6; }
-          66.67%, 100% { r: 20px; opacity: 0; }
-        }
-        .probability-journey-pulse { animation: probability-journey-pulse 3s linear infinite; }
-        @media (max-width: 1023px), (prefers-reduced-motion: reduce) {
-          .probability-journey-pulse { animation: none; display: none; }
-        }
-      `}</style>
-      <svg className="w-full h-full" viewBox="0 0 80 500" aria-label="Seven chapters">
+    <nav className="chapter-rail" aria-label="Chapter shortcuts">
+      <svg className="rail-trail" viewBox="0 0 100 420" preserveAspectRatio="none" fill="none" aria-hidden="true">
         <defs>
-          <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="500">
-            <stop offset="0%" stopColor="#3b82f6" />
-            <stop offset="50%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#06b6d4" />
+          <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="390">
+            {chapterColors.map((color, i) => <stop key={color} offset={i / (points.length - 1)} stopColor={color} />)}
           </linearGradient>
         </defs>
-        <path d={JOURNEY_LINE} fill="none" stroke="#3f3f46" strokeWidth="2" strokeDasharray="4,4" opacity="0.5" />
-        <path
-          className="progress-path"
-          d={JOURNEY_LINE}
-          pathLength="1"
-          fill="none"
-          stroke={`url(#${gradientId})`}
-          strokeWidth="3"
-          strokeDasharray="1"
-          strokeDashoffset={1 - scaledProgress}
-          strokeLinecap="round"
-          opacity={progress > 0 ? 0.8 : 0}
-        />
-        {CHAPTERS.map((chapter, index) => {
-          const active = index === activeIndex;
-          const hovered = hoveredIndex === index;
-          const reached = progress >= (index + 0.5) / CHAPTERS.length;
-
-          return (
-            <Link
-              key={chapter.name}
-              href={`/chapter${index + 1}`}
-              aria-label={`Chapter ${index + 1}: ${chapter.name}`}
-              aria-current={active ? 'location' : undefined}
-              onMouseEnter={() => setHoveredIndex(index)}
-              onMouseLeave={() => setHoveredIndex(null)}
-              onFocus={() => setHoveredIndex(index)}
-              onBlur={() => setHoveredIndex(null)}
-            >
-              <g className="milestone" transform={`translate(${chapter.x}, ${chapter.y})`}>
-                <circle r="22" fill="transparent" aria-hidden="true" />
-                <circle
-                  className="milestone-circle"
-                  r={hovered ? 10 : active ? 9 : 8}
-                  fill={reached ? chapter.color : '#18181b'}
-                  stroke={chapter.color}
-                  strokeWidth={hovered ? 4 : 3}
-                  strokeOpacity={active ? 1 : index < activeIndex ? 0.7 : 0.5}
-                />
-                <circle
-                  className="milestone-dot"
-                  r={hovered || active ? 4 : 3}
-                  fill={reached ? '#ffffff' : '#3f3f46'}
-                  pointerEvents="none"
-                />
-                {active && !reducedMotion && pageVisible && (
-                  <circle
-                    className="probability-journey-pulse"
-                    r="9"
-                    fill="none"
-                    stroke={chapter.color}
-                    strokeWidth="2"
-                    pointerEvents="none"
-                    aria-hidden="true"
-                  />
-                )}
-              </g>
-            </Link>
-          );
-        })}
+        <path d={trail} stroke="#525e5a" strokeWidth="1.6" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
+        <path d={trail} className="progress-path" stroke={`url(#${id})`} strokeWidth="2.1" strokeLinecap="round"
+          pathLength="1" strokeDasharray="1" strokeDashoffset={1 - progress} opacity={progress ? .8 : 0}
+          vectorEffect="non-scaling-stroke" />
       </svg>
-      {hoveredIndex !== null && (
-        <div
-          className="absolute left-full ml-2 pointer-events-none z-50"
-          style={{ top: `${CHAPTERS[hoveredIndex].y}px`, transform: 'translateY(-50%)' }}
-          aria-hidden="true"
-        >
-          <div className="bg-neutral-800/90 backdrop-blur-sm text-white px-2 py-1 rounded text-xs whitespace-nowrap border border-neutral-700">
-            Chapter {hoveredIndex + 1}
-          </div>
-        </div>
-      )}
+      {topics.map(({ short, title }, i) => {
+        const here = i === active;
+        const exploring = i === preview;
+        const color = chapterColors[i];
+        const filled = currentSection >= 0 && progress >= i / (topics.length - 1);
+        return (
+          <Link key={short} href={`/chapter${i + 1}`} aria-label={`Chapter ${i + 1}: ${title}`}
+            aria-current={i === currentSection ? 'location' : undefined}
+            className="rail-stop" style={{ '--hue': color, '--x': points[i].x + '%' }}
+            data-highlight={here || undefined} data-preview={exploring || undefined}
+            prefetch={false}
+            onMouseEnter={() => setHovered(i)} onMouseLeave={() => setHovered(null)}
+            onMouseMove={() => { if (hovered !== i && focused !== i) setHovered(i); }}
+            onFocus={() => { setHovered(null); setFocused(i); }} onBlur={() => setFocused(null)}>
+            <svg className="rail-marker" viewBox="-18 -18 36 36" aria-hidden="true">
+              {here && !reduced && visible && (
+                <circle className="probability-journey-pulse" r="12" fill="none" stroke={color} strokeWidth="1.3" />
+              )}
+              <circle className="milestone-circle" r={exploring ? 10 : here ? 9 : 8}
+                fill={filled ? color : '#18181b'} stroke={color} strokeWidth="1.25" />
+              <text textAnchor="middle" y="3.3" fill={filled ? '#101b1b' : color}>{i + 1}</text>
+            </svg>
+            {exploring && (
+              <span className="rail-name" aria-hidden="true">
+                <span className="sr-only">Chapter {i + 1}</span>{short}
+              </span>
+            )}
+          </Link>
+        );
+      })}
     </nav>
   );
-});
+}
 
-JourneyPath.displayName = 'JourneyPath';
-
-export default JourneyPath;
+export default memo(JourneyPath);

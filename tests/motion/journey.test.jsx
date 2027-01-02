@@ -4,7 +4,10 @@ import JourneyPath from '@/components/landing/components/JourneyPath';
 import FloatingSymbols from '@/components/landing/components/FloatingSymbols';
 import { installMotionEnvironment } from './environment';
 
-vi.mock('next/link', () => ({ default: ({ children, ...props }) => <a {...props}>{children}</a> }));
+vi.mock('next/link', () => ({ default: ({ children, ...props }) => {
+  delete props.prefetch;
+  return <a {...props}>{children}</a>;
+} }));
 
 describe('landing journey motion', () => {
   let environment;
@@ -59,6 +62,26 @@ describe('landing journey motion', () => {
     fireEvent.blur(link);
     expect(screen.queryByText('Chapter 4')).not.toBeInTheDocument();
     expect(container.querySelector('[aria-current="location"]')).toHaveAttribute('href', '/chapter2');
+  });
+
+  it('links the hover preview to its card and restores keyboard focus after the pointer leaves', () => {
+    const preview = vi.fn();
+    const { container } = render(<JourneyPath currentSection={0} onPreview={preview} />);
+    const links = screen.getAllByRole('link');
+    fireEvent.mouseEnter(links[0]);
+    fireEvent.focus(links[4]);
+    expect(preview).toHaveBeenLastCalledWith(4);
+    for (let i = 0; i < links.length; i++) {
+      fireEvent.mouseEnter(links[i]);
+      expect(preview).toHaveBeenLastCalledWith(i);
+      expect(links[i]).toHaveAttribute('href', '/chapter' + (i + 1));
+      expect(container.querySelectorAll('[data-preview]')).toHaveLength(1);
+      fireEvent.mouseLeave(links[i]);
+      expect(preview).toHaveBeenLastCalledWith(4);
+    }
+    fireEvent.blur(links[4]);
+    expect(preview).toHaveBeenLastCalledWith(null);
+    expect(links[0]).toHaveAttribute('aria-current', 'location');
   });
 
   it('pauses floating decoration in hidden tabs and removes animation for reduced motion', () => {

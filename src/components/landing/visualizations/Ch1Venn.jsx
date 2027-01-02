@@ -1,98 +1,34 @@
-'use client';
+import { useId } from 'react';
 
-import React, { useEffect, useRef } from 'react';
-import * as d3 from "@/utils/d3-utils";
+const sets = [
+  { x: 124, y: 62, label: 'A', tx: 100, ty: 54, color: '#75eac4' },
+  { x: 196, y: 62, label: 'B', tx: 220, ty: 54, color: '#8fc2fb' },
+  { x: 160, y: 113, label: 'C', tx: 160, ty: 144, color: '#f8c67f' },
+];
 
-const Ch1Venn = React.memo(({ isActive }) => {
-  const svgRef = useRef(null);
-  const animationRef = useRef(null);
-  
-  useEffect(() => {
-    const svg = d3.select(svgRef.current);
-    svg.selectAll('*').remove();
-    
-    const width = 300;
-    const height = 200;
-    svg.attr('viewBox', `0 0 ${width} ${height}`);
-    
-    // Venn diagram - always visible
-    const sets = [
-      { name: 'A', cx: 100, cy: 100, r: 50, color: '#14b8a6' },
-      { name: 'B', cx: 150, cy: 100, r: 50, color: '#3b82f6' },
-      { name: 'C', cx: 125, cy: 140, r: 50, color: '#f59e0b' }
-    ];
-    
-    const g = svg.append('g');
-    
-    // Draw circles with indexed data
-    sets.forEach((set, index) => {
-      const circle = g.append('circle')
-        .attr('class', 'venn-circle')
-        .attr('cx', set.cx)
-        .attr('cy', set.cy)
-        .attr('fill', 'none')
-        .attr('stroke', set.color)
-        .attr('stroke-width', 2)
-        .attr('opacity', 0.6);
-      
-      if (isActive) {
-        circle.attr('r', 0)
-          .transition()
-          .delay(index * 200)
-          .duration(800)
-          .attr('r', set.r)
-          .attr('opacity', 0.8);
-      } else {
-        circle.attr('r', set.r);
-      }
-      
-      const text = g.append('text')
-        .attr('class', 'venn-text')
-        .attr('x', set.cx)
-        .attr('y', set.cy)
-        .attr('text-anchor', 'middle')
-        .attr('dy', 5)
-        .attr('fill', '#ffffff')
-        .attr('font-size', '18px')
-        .attr('font-weight', 'bold');
-      
-      if (isActive) {
-        text.attr('opacity', 0)
-          .text(set.name)
-          .transition()
-          .delay(index * 200 + 400)
-          .duration(400)
-          .attr('opacity', 1);
-      } else {
-        text.attr('opacity', 0.7).text(set.name);
-      }
-    });
-    
-    // Intersection highlight with cleanup
-    if (isActive) {
-      const timeoutId = setTimeout(() => {
-        g.append('path')
-          .attr('d', 'M 125,100 A 50,50 0 0,1 125,140')
-          .attr('fill', '#fbbf24')
-          .attr('opacity', 0)
-          .transition()
-          .duration(600)
-          .attr('opacity', 0.4);
-      }, 2000);
-      
-      // Cleanup
-      return () => {
-        clearTimeout(timeoutId);
-        if (animationRef.current) {
-          cancelAnimationFrame(animationRef.current);
-        }
-      };
-    }
-  }, [isActive]);
-  
-  return <svg ref={svgRef} className="w-full h-full" />;
-});
-
-Ch1Venn.displayName = 'Ch1Venn';
-
-export default Ch1Venn;
+export default function Ch1Venn() {
+  const id = 'venn' + useId().replace(/:/g, '');
+  const circle = i => <circle cx={sets[i].x} cy={sets[i].y} r="52" />;
+  return (
+    <svg viewBox="0 0 320 174">
+      <defs>
+        <clipPath id={id + 'a'}>{circle(0)}</clipPath>
+        <clipPath id={id + 'b'}>{circle(1)}</clipPath>
+      </defs>
+      {sets.map(({ x, y, label, tx, ty, color }, i) => (
+        <g key={label}>
+          <circle cx={x} cy={y} r="52" fill={color} fillOpacity=".09" stroke={color} strokeOpacity=".25" />
+          <circle cx={x} cy={y} r="52" fill="none" stroke={color} strokeWidth="1.65" pathLength="1"
+            className="ink-trace" style={{ '--wait': i * 90 + 'ms' }} />
+          <text x={tx} y={ty}>{label}</text>
+        </g>
+      ))}
+      <g clipPath={`url(#${id}a)`}><g clipPath={`url(#${id}b)`} fill="currentColor" className="fig-result">{circle(2)}</g></g>
+      <g className="fig-result">
+        <path d="M160 76 Q100 83 56 118" fill="none" stroke="currentColor" />
+        <circle cx="160" cy="76" r="2.1" fill="#10221a" />
+        <text x="48" y="135">All three</text>
+      </g>
+    </svg>
+  );
+}

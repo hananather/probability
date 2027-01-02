@@ -2,7 +2,7 @@
 
 import React, { useId, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, HelpCircle } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '../../../lib/design-system';
 
 const faqs = [
@@ -57,7 +57,7 @@ const FAQItem = ({ question, answer, isOpen, onToggle }) => {
         onClick={onToggle}
         aria-expanded={isOpen}
         aria-controls={`${id}-answer`}
-        className="w-full py-4 px-6 flex items-start justify-between text-left hover:bg-neutral-800/50 transition-colors"
+        className="w-full py-4 px-1 flex items-start justify-between text-left hover:bg-neutral-800/50 rounded-sm focus-visible:outline-2 focus-visible:outline-teal-300"
       >
         <span className="text-white font-medium pr-4">{question}</span>
         <ChevronDown 
@@ -68,7 +68,7 @@ const FAQItem = ({ question, answer, isOpen, onToggle }) => {
         />
       </button>
       <div id={`${id}-answer`} hidden={!isOpen}>
-        <div className="px-6 pb-4 text-neutral-300 leading-relaxed">
+        <div className="px-1 pb-4 text-neutral-300 leading-relaxed max-w-[72ch]">
           {answer}
         </div>
       </div>
@@ -84,23 +84,10 @@ export default function FAQSection() {
   };
 
   return (
-    <section className="py-20 px-4 lg:pl-32 bg-neutral-900">
-      <div className="max-w-4xl mx-auto">
-        {/* Section Header */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center space-x-2 mb-4">
-            <HelpCircle className="h-8 w-8 text-teal-400" />
-            <h2 className="text-3xl font-bold text-white">
-              Frequently Asked Questions
-            </h2>
-          </div>
-          <p className="text-neutral-400 max-w-2xl mx-auto">
-            Common concerns from students like you. Click any question to learn more.
-          </p>
-        </div>
-
-        {/* FAQ Items */}
-        <div className="bg-neutral-800/50 rounded-lg border border-neutral-700">
+    <section className="lab-faq" aria-labelledby="faq-heading">
+      <div className="lab-width">
+        <h2 id="faq-heading">Frequently asked questions</h2>
+        <div>
           {faqs.map((faq, index) => (
             <FAQItem
               key={index}

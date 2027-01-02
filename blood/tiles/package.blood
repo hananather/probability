@@ -1,0 +1,5 @@
+Package {
+    name: "labmotion"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["tile", "flight", "turn", "glide", "reveal", "collect", "pivot"] }
+}

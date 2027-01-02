@@ -1,0 +1,49 @@
+/* Each link owns a whole horizontal band. The artwork never changes its
+   hit target, and the text remains in the gutter on narrow desktops. */
+.chapter-rail {
+  position: fixed; top: 50%; left: 0; transform: translateY(-50%);
+  height: clamp(308px, 70vh, 420px); width: clamp(86px, calc(50vw - 560px), 134px);
+  display: grid; grid-template-rows: repeat(7, 1fr); z-index: 30; isolation: isolate;
+}
+.rail-trail { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rail-stop {
+  display: block; position: relative; color: var(--hue); -webkit-tap-highlight-color: transparent;
+}
+.rail-stop:focus-visible { outline: 2px solid var(--hue); outline-offset: -3px; border-radius: 9px; }
+.rail-marker {
+  position: absolute; width: 46px; height: 46px; left: var(--x); top: 50%;
+  transform: translate(-50%, -50%); pointer-events: none; overflow: visible;
+}
+.rail-marker text { font: bold 10px/1 ui-monospace, Menlo, monospace; }
+.rail-name {
+  position: absolute; top: calc(50% + 10px); left: 50%; transform: translateX(-50%);
+  background: #121414; border-radius: 5px; padding: 1px 4px; z-index: 2;
+  color: var(--hue); font-size: clamp(11px, .91vw, 13px); font-weight: 550;
+  letter-spacing: -.02em; line-height: 1.27; white-space: nowrap; pointer-events: none;
+}
+.rail-stop[data-highlight] .milestone-circle { fill: var(--hue); }
+.rail-stop[data-highlight] text { fill: #101b1b; }
+.rail-stop[data-highlight] .rail-marker { filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 26%, transparent)); }
+.rail-stop[data-preview] .rail-marker { transform: translate(-50%, -68%) scale(1.08); }
+.lab-card[data-preview] {
+  border-color: var(--chapter); background-color: color-mix(in srgb, var(--chapter) 5%, #191c1b);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion=true]) {
+    .progress-path { transition: stroke-dashoffset .1s ease-out; }
+    .rail-marker { transition: transform .17s ease-out; }
+    .milestone-circle { transition: fill .13s, r .2s; }
+    .rail-name { animation: rail-caption .17s ease-out; }
+    .probability-journey-pulse { animation: journey-pulse .68s ease-out both; }
+    .chapter-rail { animation: rail-enter .21s ease-out; }
+  }
+}
+@keyframes journey-pulse { from { r: 10px; opacity: .85; } to { r: 18px; opacity: 0; } }
+@keyframes rail-caption { from { opacity: .1; transform: translate(-50%, -3px); } }
+@keyframes rail-enter { from { opacity: 0; transform: translate(-8px, -50%); } }
+@media (max-width: 1023px), (max-height: 365px) { .chapter-rail { display: none; } }
+@media (max-height: 589px) {
+  .chapter-rail { height: min(93vh, 385px); }
+  .rail-stop[data-preview] .rail-marker { transform: translate(-50%, -69%); }
+  .rail-name { top: calc(50% + 7px); font-size: 11px; }
+}

@@ -1,0 +1,37 @@
+/* Static geometry is the last frame. Each highlight plays once on entry. */
+.chapter-picture .ink-trace, .chapter-picture .sample-guide { stroke-dasharray: 1; }
+.chapter-picture .sample-dot, .chapter-picture .regression-point, .chapter-picture .normal-area,
+.chapter-picture .interval-span, .chapter-picture .tail-left, .chapter-picture .tail-right { transform-box: fill-box; transform-origin: center; }
+.chapter-picture .tail-left { transform-origin: right; }
+.chapter-picture .tail-right { transform-origin: left; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion=true]) {
+    .lab-card {
+      transition: transform .21s ease-out, border-color .19s, background-color .19s, box-shadow .2s;
+    }
+    .lab-card[data-active] {
+      transform: translateY(-4px); border-color: var(--chapter);
+      box-shadow: 0 10px 24px #0003;
+    }
+    /* Keep the lower edge clickable while the card lifts. */
+    .lab-card[data-active]::after { content: ''; position: absolute; inset: auto 0 -5px; height: 6px; }
+    .lab-card[data-active] .chapter-go svg { transform: translateX(4px); }
+    .sample-mean { transition: transform .56s cubic-bezier(.25,.73,.26,1); }
+    [data-active] .ink-trace { animation: figure-trace .54s cubic-bezier(.32,.12,.16,1) var(--wait, 0ms) backwards; }
+    [data-active] .fig-result { animation: figure-emphasis .28s .5s both; }
+    [data-active] .bin-bar { animation: figure-grow .46s ease-out var(--wait) both; }
+    [data-active] :is(.normal-area,.tail-left,.tail-right) { animation: figure-width .64s ease-out both; }
+    [data-active] .sample-guide { animation: figure-trace .42s ease-out var(--wait) both; }
+    [data-active] .sample-dot { animation: figure-choose .31s ease-out var(--wait) both; }
+    [data-active] .interval-span { animation: figure-width .4s ease-out var(--wait) both; }
+    [data-active] .interval-miss { animation: figure-miss .28s .58s both; }
+    [data-active] .regression-point { animation: figure-choose .35s ease-out both; }
+  }
+}
+@keyframes figure-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes figure-emphasis { from { opacity: .12; } to { opacity: 1; } }
+@keyframes figure-miss { from { opacity: .75; } to { opacity: 1; fill: #ff978b; } }
+@keyframes figure-grow { from { transform: scaleY(.03); } to { transform: scaleY(1); } }
+@keyframes figure-width { from { transform: scaleX(.025); } to { transform: scaleX(1); } }
+@keyframes figure-choose { 0% { transform: scale(.7); opacity: .5; } 70% { transform: scale(1.3); } 100% { transform: scale(1); } }

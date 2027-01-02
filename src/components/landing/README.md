@@ -1,23 +1,21 @@
 # Landing page
 
-[LandingAcademic.jsx](LandingAcademic.jsx) assembles the home page. It dynamically imports the hero, chapter grid, chapter shortcut path, statistics and decorative symbols. Chapter previews live in [visualizations](visualizations).
+[LandingAcademic](LandingAcademic.jsx) renders the course title and [course map](../shared/ConceptFlowchart.jsx) with a direct chapter link in the initial HTML. The overview compares the expected sum of two fair dice with a rolling window of twelve totals. The initial values are examples. Each roll replaces the oldest total.
 
-| Component | Responsibility |
-| --- | --- |
-| [HeroSection](components/HeroSection.jsx) | Introduction and entry links |
-| [ChapterGrid](components/ChapterGrid.jsx) | Chapter cards and section registration |
-| [JourneyPath](components/JourneyPath.jsx) | Declarative SVG path and keyboard-accessible chapter shortcuts |
-| [FloatingSymbols](components/FloatingSymbols.jsx) | Decorative CSS motion, paused when the page is hidden |
-| [CourseStats](components/CourseStats.jsx) | Curriculum counts and saved study progress |
+## Exploring the course
 
-The page batches scroll/resize geometry reads into one scheduled animation frame and removes observers, listeners and the pending frame on cleanup. The path's scroll state updates its normalized stroke rather than restarting D3 transitions. Decorative motion and progress transitions respect the shared reduced-motion preference.
+[CourseWheel](map/CourseWheel.jsx) uses buttons for the seven chapters and the overview. Resting the pointer on a chapter previews it. Clicking or tapping holds that choice when the pointer leaves. Keyboard activation focuses the chapter link or the dice in the overview. The optional [examples](map/Example.jsx) load on demand and close with Escape.
 
-[Landing interaction tests](../../../tests/motion/scroll-batching.test.jsx), [path tests](../../../tests/motion/journey.test.jsx) and [statistics tests](../../../tests/motion/course-stats.test.jsx) check these behaviors. Run them from the repository root:
+[ChapterGrid](components/ChapterGrid.jsx) and the wheel share the same [diagrams](visualizations). Each card has one chapter link. The desktop [shortcuts](components/JourneyPath.jsx) show the corresponding card on hover and focus. Scroll and resize notifications share a single pending animation frame. [journeyPosition](components/journeyPosition.js) divides each grid row among its chapters so that even cards with identical vertical positions get distinct stops.
 
-```bash
-npx vitest run tests/motion
+## Motion and checks
+
+The [Blood module](../../../blood/README.md) supplies optional motion for dice, tiles and graph transitions. The underlying calculations and final positions work without WebAssembly. Diagrams respect reduced motion. Hover and focus animate only the active figure.
+
+Run the [navigation and motion tests](../../../tests/motion) and [example checks](../../../tests/platform) from the repository root.
+
+```sh
+npm run test -- tests/motion tests/platform
 ```
 
-Re-render counts, frame rate, memory and loading-time improvements need measurements against a named baseline. No percentage improvement has been established by these assertion tests. Measure the actual production page when changing animation or import boundaries.
-
-See the [root setup and verification instructions](../../../README.md).
+For production build and route checks see the [project README](../../../README.md).

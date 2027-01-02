@@ -11,7 +11,10 @@ const progress = vi.hoisted(() => ({
 }));
 vi.mock('@/hooks/useProgress', () => ({ useChapterProgress: () => progress }));
 vi.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
-vi.mock('next/link', () => ({ default: ({ children, ...props }) => <a {...props}>{children}</a> }));
+vi.mock('next/link', () => ({ default: ({ children, ...props }) => {
+  delete props.prefetch;
+  return <a {...props}>{children}</a>;
+} }));
 const chapter = { title: 'Probability Foundations', description: 'Explore outcomes and events', sections: 11, duration: '2 hours' };
 const Visualization = ({ isActive }) => <span data-testid="visualization" data-active={String(isActive)} />;
 

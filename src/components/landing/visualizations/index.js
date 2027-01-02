@@ -1,11 +1,9 @@
-import { lazy } from 'react';
+import Ch1Venn from './Ch1Venn';
+import Ch2Binomial from './Ch2Binomial';
+import Ch3Normal from './Ch3Normal';
+import Ch4Sampling from './Ch4Sampling';
+import Ch5Confidence from './Ch5Confidence';
+import Ch6Hypothesis from './Ch6Hypothesis';
+import Ch7Regression from './Ch7Regression';
 
-// Lazy load all visualizations for better performance
-export const Ch1Venn = lazy(() => import('./Ch1Venn'));
-export const Ch2Binomial = lazy(() => import('./Ch2Binomial'));
-export const Ch3Normal = lazy(() => import('./Ch3Normal'));
-export const Ch4Sampling = lazy(() => import('./Ch4Sampling'));
-export const Ch5Confidence = lazy(() => import('./Ch5Confidence'));
-export const Ch6Hypothesis = lazy(() => import('./Ch6Hypothesis'));
-export const Ch7Regression = lazy(() => import('./Ch7Regression'));
-export const Ch8Network = lazy(() => import('./Ch8Network'));
+export const pictures = [Ch1Venn, Ch2Binomial, Ch3Normal, Ch4Sampling, Ch5Confidence, Ch6Hypothesis, Ch7Regression];

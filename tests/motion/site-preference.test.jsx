@@ -3,6 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MotionPreferenceProvider, MOTION_STORAGE_KEY } from '@/components/shared/MotionPreferenceProvider';
 import { MotionPreferenceControl } from '@/components/shared/MotionPreferenceControl';
+import ConceptFlowchart from '@/components/shared/ConceptFlowchart';
 import HeroSection from '@/components/landing/components/HeroSection';
 import FloatingSymbols from '@/components/landing/components/FloatingSymbols';
 import JourneyPath from '@/components/landing/components/JourneyPath';
@@ -10,7 +11,10 @@ import { Header } from '@/components/layout/Header';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { installMotionEnvironment } from './environment';
 
-vi.mock('next/link', () => ({ default: ({ children, ...props }) => <a {...props}>{children}</a> }));
+vi.mock('next/link', () => ({ default: ({ children, ...props }) => {
+  delete props.prefetch;
+  return <a {...props}>{children}</a>;
+} }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/chapter1' }));
 vi.mock('@/components/ui/sidebar', () => ({ SidebarTrigger: () => <button type="button">Menu</button> }));
 vi.mock('@/hooks/useProgress', () => ({ useProgress: () => ({ overallStats: { completedChapters: 0, totalChapters: 7 }, loading: false }) }));
@@ -34,38 +38,39 @@ describe('site motion preference', () => {
   beforeEach(() => { environment = installMotionEnvironment(); });
   afterEach(() => { environment.restore(); });
 
-  it('stops the homepage decorations, disables animated scrolling and resumes when the device permits', () => {
+  it('respects device motion settings while keeping chapter links usable', () => {
     const { container } = render(
       <MotionPreferenceProvider>
         <HeroSection /><FloatingSymbols /><JourneyPath currentSection={2} scrollProgress={0.4} />
-        <section id="chapters" />
+        <ConceptFlowchart />
       </MotionPreferenceProvider>
     );
     expect(screen.queryByRole('button', { name: 'Reduce motion' })).not.toBeInTheDocument();
     const symbol = container.querySelector('[aria-hidden="true"].fixed .absolute');
     const title = screen.getByRole('heading', { name: 'Probability Lab' }).querySelector('span');
-    const scroll = vi.fn();
-    container.querySelector('#chapters').scrollIntoView = scroll;
+    const first = screen.getByRole('link', { name: 'Begin with probability' });
+    expect(screen.queryByRole('button', { name: 'Start Learning' })).toBeNull();
 
     expect(symbol.style.animationName).toBe('probability-symbol-float');
     expect(container.querySelector('.probability-journey-pulse')).not.toBeNull();
-    expect(title).toHaveClass('animate-gradient');
+    expect(title).not.toHaveClass('animate-gradient');
     act(() => environment.setReduced(true));
     expect(symbol.style.animationName).toBe('none');
     expect(container.querySelector('.probability-journey-pulse')).toBeNull();
     expect(title).not.toHaveClass('animate-gradient');
     expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Start Learning' }));
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: 'auto', block: 'start' });
+    expect(first).toHaveAttribute('href', '/chapter1');
+    fireEvent.click(screen.getByRole('button', { name: /Chapter 3 ·/ }));
+    expect(container.querySelector('.chapter-idea .chapter-picture')).not.toHaveAttribute('data-active');
     expect(window.localStorage.getItem(MOTION_STORAGE_KEY)).toBeNull();
 
     act(() => environment.setReduced(false));
     expect(symbol.style.animationName).toBe('probability-symbol-float');
     expect(container.querySelector('.probability-journey-pulse')).not.toBeNull();
-    expect(title).toHaveClass('animate-gradient');
+    expect(title).not.toHaveClass('animate-gradient');
     expect(document.documentElement).toHaveAttribute('data-reduced-motion', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Start Learning' }));
-    expect(scroll).toHaveBeenLastCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(container.querySelector('.chapter-idea .chapter-picture')).toHaveAttribute('data-active', 'true');
+    expect(first).toHaveAttribute('href', '/chapter3');
   });
 
   it('keeps the device preference authoritative when the site choice is turned off', () => {
@@ -151,17 +156,19 @@ describe('site motion preference', () => {
     expect(screen.getByRole('status')).toHaveTextContent('until you reload');
   });
 
-  it('pauses the title gradient while hidden and preserves reduction when the page returns', () => {
-    render(<MotionPreferenceProvider><HeroSection /></MotionPreferenceProvider>);
-    const title = screen.getByRole('heading', { name: 'Probability Lab' }).querySelector('span');
+  it('preserves a wheel selection while hidden and only animates on return if permitted', () => {
+    const { container } = render(<MotionPreferenceProvider><HeroSection /><ConceptFlowchart /></MotionPreferenceProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /Chapter 2 ·/ }));
+    const picture = container.querySelector('.chapter-idea .chapter-picture');
+    expect(picture).toHaveAttribute('data-active', 'true');
     act(() => environment.setVisible(false));
-    expect(title.style.animationPlayState).toBe('paused');
+    expect(picture).not.toHaveAttribute('data-active');
     act(() => environment.setReduced(true));
     act(() => environment.setVisible(true));
-    expect(title).not.toHaveClass('animate-gradient');
+    expect(picture).not.toHaveAttribute('data-active');
+    expect(screen.getByRole('link', { name: 'Open chapter 2' })).toHaveAttribute('href', '/chapter2');
     act(() => environment.setReduced(false));
-    expect(title).toHaveClass('animate-gradient');
-    expect(title.style.animationPlayState).toBe('running');
+    expect(picture).toHaveAttribute('data-active', 'true');
   });
 
   it('shares one device listener and one storage listener, then restores the CSS flag on unmount', () => {

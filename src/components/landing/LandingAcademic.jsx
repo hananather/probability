@@ -5,38 +5,37 @@ import dynamic from 'next/dynamic';
 import { Footer } from '@/components/layout/Footer';
 import { usePageVisibility } from '@/hooks/useReducedMotion';
 
-// Dynamically import components for better performance
-const FloatingSymbols = dynamic(() => import('./components/FloatingSymbols'), {
-  ssr: false,
-  loading: () => <div className="fixed inset-0 overflow-hidden pointer-events-none z-0" />
-});
+import HeroSection from './components/HeroSection';
+import ConceptFlowchart from '../shared/ConceptFlowchart';
 
-const JourneyPath = dynamic(() => import('./components/JourneyPath'));
-const HeroSection = dynamic(() => import('./components/HeroSection'));
+import './map/course-map.css';
+import './map/wheel.css';
+import './components/journey.css';
+import './visualizations/figures.css';
+import { journeyPosition } from './components/journeyPosition';
+import { topics } from './map/topics';
+
 const ChapterGrid = dynamic(() => import('./components/ChapterGrid'));
+const JourneyPath = dynamic(() => import('./components/JourneyPath'));
 const CourseStats = dynamic(() => import('./components/CourseStats'));
-const ConceptFlowchart = dynamic(() => import('../shared/ConceptFlowchart'));
 const FAQSection = dynamic(() => import('./sections/FAQSection'), {
   ssr: false
 });
-const TestimonialsSection = dynamic(() => import('./sections/TestimonialsSection'), {
-  ssr: false
-});
-const SHOW_TESTIMONIALS = false;
-
 export default function LandingAcademic() {
   const [isDesktop, setIsDesktop] = useState(false);
   const [currentSection, setCurrentSection] = useState(-1);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [showNavigation, setShowNavigation] = useState(true);
+  const [showNavigation, setShowNavigation] = useState(false);
   const sectionRefs = useRef([]);
-  const testimonialsRef = useRef(null);
-  
+  const [fromRail, setFromRail] = useState(null);
+  const [cardHover, setCardHover] = useState(null);
+  const [cardFocus, setCardFocus] = useState(null);
+
   const pageVisible = usePageVisibility();
   const scheduleUpdateRef = useRef(() => {});
 
   useEffect(() => {
-    // Match the shortcut rail's Tailwind lg:block breakpoint.
+    // Skip shortcut measurements when the rail is hidden.
     const desktop = window.matchMedia?.('(min-width: 64rem)');
     const syncWidth = () => setIsDesktop(desktop?.matches ?? true);
     syncWidth();
@@ -55,36 +54,18 @@ export default function LandingAcademic() {
     let frameId = null;
     const updateScroll = () => {
       frameId = null;
-      const scrollTop = window.scrollY || document.documentElement.scrollTop;
-      const windowHeight = window.innerHeight;
-      const scrollableHeight = document.documentElement.scrollHeight - windowHeight;
-      const progress = scrollableHeight > 0 ? Math.min(1, Math.max(0, scrollTop / scrollableHeight)) : 0;
-      const viewportCenter = windowHeight / 2;
-      let closestSection = -1;
-      let closestDistance = Infinity;
-
-      // Keep original chapter indices when dynamically loaded sections register.
-      sectionRefs.current.forEach((section, index) => {
-        if (!section) return;
-        const rect = section.getBoundingClientRect();
-        const distance = Math.abs(viewportCenter - (rect.top + rect.height / 2));
-        if (distance < closestDistance) {
-          closestDistance = distance;
-          closestSection = index;
-        }
+      const boxes = [];
+      sectionRefs.current.forEach((element, index) => {
+        if (!element) return;
+        const { top, height } = element.getBoundingClientRect();
+        boxes.push({ index, top, height });
       });
-
-      const navigationVisible = !SHOW_TESTIMONIALS || !testimonialsRef.current ||
-        testimonialsRef.current.getBoundingClientRect().top > viewportCenter;
-
-      // Read layout first, then publish changes once per rendered frame.
-      setScrollProgress(progress);
-      if (scrollTop < 50) {
-        setCurrentSection(-1);
-      } else if (closestSection !== -1 && closestDistance < windowHeight) {
-        setCurrentSection(closestSection);
+      const location = journeyPosition(boxes, window.innerHeight / 2, topics.length);
+      setShowNavigation(Boolean(location));
+      if (location) {
+        setScrollProgress(location.progress);
+        setCurrentSection(window.scrollY < 50 ? -1 : location.section);
       }
-      setShowNavigation(navigationVisible);
     };
 
     const scheduleUpdate = () => {
@@ -114,45 +95,21 @@ export default function LandingAcademic() {
 
   return (
     <div className="min-h-screen bg-neutral-900 text-white">
-      {/* Floating mathematical symbols background */}
-      <FloatingSymbols />
-      
-      {/* Journey Progress Indicator - Only show until testimonials */}
-      {showNavigation && (
-        <div className="fixed left-8 top-1/2 -translate-y-1/2 z-40 hidden lg:block transition-opacity duration-300">
-          <div className="w-20 h-[500px]">
-            <JourneyPath currentSection={currentSection} scrollProgress={scrollProgress} />
-          </div>
-        </div>
+      {isDesktop && showNavigation && (
+        <JourneyPath currentSection={cardHover ?? cardFocus ?? currentSection}
+          scrollProgress={scrollProgress} onPreview={setFromRail} />
       )}
-      
-      {/* Hero Section */}
-      <HeroSection />
-      
-      {/* Course Map */}
-      <section className="py-8 px-4 lg:pl-32">
-        <div className="max-w-6xl mx-auto">
+      <div className="lab-front">
+        <div className="lab-width">
+          <HeroSection />
           <ConceptFlowchart />
         </div>
-      </section>
-      
-      {/* Chapter Grid */}
-      <ChapterGrid onSectionRef={handleSectionRef} />
-      
-      {/* Testimonials Section - Hidden when SHOW_TESTIMONIALS is false */}
-      {SHOW_TESTIMONIALS && (
-        <div ref={testimonialsRef}>
-          <TestimonialsSection />
-        </div>
-      )}
-      
-      {/* FAQ Section */}
+      </div>
+
+      <ChapterGrid onSectionRef={handleSectionRef} railPreview={fromRail}
+        onCardHover={setCardHover} onCardFocus={setCardFocus} />
       <FAQSection />
-      
-      {/* Course Stats */}
       <CourseStats />
-      
-      {/* Global Footer */}
       <Footer />
     </div>
   );

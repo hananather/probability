@@ -36,7 +36,7 @@ describe('landing scroll updates', () => {
     vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => scrollTop);
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1000);
     vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(2000);
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 800 });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ top: 500 - scrollTop, height: 800 }));
   });
   afterEach(() => { environment.restore(); });
 
@@ -59,7 +59,7 @@ describe('landing scroll updates', () => {
     changeWidth(true);
     expect(environment.frames.size).toBe(1);
     act(() => environment.flushFrames(0));
-    expect(screen.getByTestId('journey-state')).toHaveAttribute('data-progress', '0.4');
+    expect(Number(screen.getByTestId('journey-state').dataset.progress)).toBeCloseTo(2 / 6);
 
     fireEvent.scroll(window);
     expect(environment.frames.size).toBe(1);
@@ -74,7 +74,7 @@ describe('landing scroll updates', () => {
 
     changeWidth(true);
     act(() => environment.flushFrames(16));
-    expect(screen.getByTestId('journey-state')).toHaveAttribute('data-progress', '0.7');
+    expect(Number(screen.getByTestId('journey-state').dataset.progress)).toBeCloseTo(2.375 / 6);
     unmount();
     expect(removeMediaListener).toHaveBeenCalledWith('change', expect.any(Function));
   });
@@ -93,7 +93,7 @@ describe('landing scroll updates', () => {
     expect(environment.requestFrame).toHaveBeenCalledTimes(2);
     act(() => environment.flushFrames(16));
     expect(screen.getByTestId('journey-state')).toHaveAttribute('data-section', '2');
-    expect(screen.getByTestId('journey-state')).toHaveAttribute('data-progress', '0.5');
+    expect(Number(screen.getByTestId('journey-state').dataset.progress)).toBeCloseTo(2.125 / 6);
     expect(environment.frames.size).toBe(0);
   });
 
