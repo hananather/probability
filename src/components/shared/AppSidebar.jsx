@@ -55,8 +55,24 @@ const getSectionId = (componentName) => {
   return sectionIdMap[componentName] || componentName.toLowerCase();
 };
 
-// Use the centralized chapter configuration
-// The chapters array is now imported from @/config/sidebar-chapters
+// A visible sidebar can contain dozens of routes. Only prepare a destination
+// when the student pauses on it or focuses it with the keyboard.
+function SidebarLink({ href, ...props }) {
+  const [warm, setWarm] = useState(null);
+  const hover = React.useRef(null);
+  const cancel = () => clearTimeout(hover.current);
+  useEffect(() => () => clearTimeout(hover.current), [href]);
+
+  return (
+    <Link {...props} href={href} prefetch={warm === href ? null : false}
+      onMouseEnter={() => {
+        cancel();
+        hover.current = setTimeout(() => setWarm(href), 120);
+      }}
+      onMouseLeave={cancel}
+      onFocus={() => { cancel(); setWarm(href); }} />
+  );
+}
 
 function AppSidebarInner() {
   const pathname = usePathname();
@@ -98,7 +114,7 @@ function AppSidebarInner() {
       <SidebarContent>
         <nav className="space-y-1 p-2">
           {/* Course Overview Link */}
-          <Link
+          <SidebarLink
             href="/"
             className="flex items-center px-3 py-2 mb-4 text-sm font-medium text-neutral-300 hover:text-white hover:bg-neutral-800 rounded transition-colors"
           >
@@ -106,7 +122,7 @@ function AppSidebarInner() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
             </svg>
             Course Overview
-          </Link>
+          </SidebarLink>
           <div className="border-t border-neutral-700 mb-2"></div>
           
           {chapters.map((chapter) => {
@@ -128,7 +144,7 @@ function AppSidebarInner() {
                       <ChevronRightIcon className="w-4 h-4 text-neutral-400" />
                     )}
                   </button>
-                  <Link
+                  <SidebarLink
                     href={chapter.path}
                     className={cn(
                       "flex-1 px-2 py-1.5 rounded text-sm font-medium transition-colors",
@@ -138,7 +154,7 @@ function AppSidebarInner() {
                     )}
                   >
                     {chapter.title.replace(/Chapter \d+: /, '')}
-                  </Link>
+                  </SidebarLink>
                 </div>
                 
                 {/* Chapter sections */}
@@ -201,7 +217,7 @@ function AppSidebarInner() {
                       }
                       
                       return (
-                        <Link
+                        <SidebarLink
                           key={section.title}
                           href={href}
                           className={cn(
@@ -212,7 +228,7 @@ function AppSidebarInner() {
                           )}
                         >
                           {section.title}
-                        </Link>
+                        </SidebarLink>
                       );
                     })}
                   </div>

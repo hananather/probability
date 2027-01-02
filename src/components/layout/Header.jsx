@@ -30,7 +30,7 @@ export function Header() {
         <div className="flex h-16 items-center gap-1 min-[360px]:gap-2 min-[420px]:gap-3 sm:gap-4">
           <SidebarTrigger />
           {/* Logo */}
-          <Link href="/" className="flex min-w-0 flex-1 items-center gap-1 min-[360px]:gap-2">
+          <Link href="/" prefetch={false} className="flex min-w-0 flex-1 items-center gap-1 min-[360px]:gap-2">
             <span aria-hidden="true" className="h-5 w-5 shrink-0 min-[360px]:h-6 min-[360px]:w-6 bg-[url('/probability.svg')] bg-contain bg-no-repeat sm:h-7 sm:w-7" />
             <span className="truncate text-sm font-bold text-white min-[360px]:text-base sm:text-xl">Probability Lab</span>
           </Link>
