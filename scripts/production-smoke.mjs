@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { reportPageWeights } from './page-weight.mjs';
@@ -21,6 +22,12 @@ try {
     await delay(250);
   }
   if (!ready) throw new Error(`Production server did not become ready.\n${output}`);
+  const response = await fetch(origin + '/lab-motion.wasm', { signal: AbortSignal.timeout(5000) });
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/wasm' ||
+      !bytes.equals(readFileSync('public/lab-motion.wasm')) || !WebAssembly.validate(bytes)) {
+    throw new Error('The server did not return the compiled motion module as application/wasm.');
+  }
   const code = await new Promise((resolve, reject) => {
     const check = spawn(process.execPath, ['scripts/check-routes.mjs'], { stdio: 'inherit', env: { ...process.env, ROUTE_CHECK_ORIGIN: origin } });
     check.on('error', reject);

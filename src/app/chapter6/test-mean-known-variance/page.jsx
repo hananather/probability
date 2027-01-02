@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import BackToHub from '@/components/ui/BackToHub';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Chapter6ReferenceSheet } from '@/components/reference-sheets/Chapter6ReferenceSheet';
 import { 
@@ -41,7 +40,6 @@ export default function TestMeanKnownVariancePage() {
   return (
     <>
       <Chapter6ReferenceSheet mode="floating" />
-      <BackToHub chapter={6} />
       
       <div className="space-y-8">
         {/* Main Component */}

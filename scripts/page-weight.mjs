@@ -12,6 +12,12 @@ const baseline = [
   ['/chapter4/central-limit-theorem', 200132, 6857],
   ['/chapter4/sampling-distributions', 201861, 6500],
   ['/chapter5/sample-size', 315139, 7905],
+  // First measurements of these additional lessons at f3e928a.
+  ['/chapter2/binomial-distribution', 202645, 4498],
+  ['/chapter3/introduction', 203026, 4491],
+  ['/chapter4', 253378, 11050],
+  ['/chapter6/test-mean-known-variance', 204103, 5297],
+  ['/chapter7/simple-linear-regression', 283302, 6630],
 ];
 
 const gzipBytes = body => gzipSync(body, { level: 6 }).length;

@@ -1,24 +1,15 @@
-"use client";
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+'use client';
+
+import React, { useState, useRef, useMemo } from 'react';
 import { useMathJax } from '@/hooks/useMathJax';
-import * as d3 from "@/utils/d3-utils";
-import jStat from "jstat";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  VisualizationContainer, 
-  VisualizationSection,
-  GraphContainer,
-  ControlGroup
-} from '../ui/VisualizationContainer';
-import { colors, createColorScheme } from '@/lib/design-system';
-import { Button } from '../ui/button';
+import { meanTest } from '@/lib/statistics/knownVariance';
+import { VisualizationContainer, VisualizationSection } from '../ui/VisualizationContainer';
 import BackToHub from '../ui/BackToHub';
-import { Calculator, Shield, Target, BarChart3, Info, TrendingUp, AlertCircle, Play, Pause, RotateCcw, Eye, EyeOff, Settings } from 'lucide-react';
+import { Target } from 'lucide-react';
 import { SemanticGradientCard, SemanticGradientGrid } from '../ui/patterns/SemanticGradientCard';
 import { InterpretationBox } from '../ui/patterns/InterpretationBox';
-
-// Get vibrant Chapter 6 color scheme
-const chapterColors = createColorScheme('hypothesis');
+import NormalTails from './NormalTails';
+import styles from '../shared/LessonPlot.module.css';
 
 // Sample data from manufacturing process
 const SAMPLE_DATA = [
@@ -82,7 +73,7 @@ const MathematicalFramework = React.memo(function MathematicalFramework() {
           <p className="leading-relaxed">
             <span className="font-semibold text-indigo-300">The Problem:</span> Sample means vary from sample to sample, 
             even when the null hypothesis is true. But how much variation is "normal" vs "surprising"? This depends on 
-            both the population variance (σ) and sample size (n).
+            both the population standard deviation (σ) and sample size (n).
           </p>
           
           <p className="leading-relaxed">
@@ -134,8 +125,13 @@ const MathematicalFramework = React.memo(function MathematicalFramework() {
               </thead>
               <tbody className="font-mono text-blue-400">
                 <tr>
+                  <td className="py-1">0.001</td>
+                  <td className="text-center">3.090</td>
+                  <td className="text-center">3.291</td>
+                </tr>
+                <tr>
                   <td className="py-1">0.01</td>
-                  <td className="text-center">2.327</td>
+                  <td className="text-center">2.326</td>
                   <td className="text-center">2.576</td>
                 </tr>
                 <tr>
@@ -186,53 +182,13 @@ const WorkedExample = React.memo(function WorkedExample({
   mu0, 
   sigma, 
   alpha, 
-  hypothesisType 
+  hypothesisType,
+  test
 }) {
   const contentRef = useRef(null);
   
-  // Calculations
-  const n = sampleData.length;
-  const sampleMean = sampleData.reduce((sum, x) => sum + x, 0) / n;
-  const se = sigma / Math.sqrt(n);
-  const zStat = (sampleMean - mu0) / se;
-  
-  // Critical values
-  const getCriticalValue = () => {
-    if (hypothesisType === 'two') {
-      return jStat.normal.inv(1 - alpha/2, 0, 1);
-    } else {
-      return jStat.normal.inv(1 - alpha, 0, 1);
-    }
-  };
-  
-  const criticalValue = getCriticalValue();
-  
-  // P-value calculation
-  const getPValue = () => {
-    if (hypothesisType === 'left') {
-      return jStat.normal.cdf(zStat, 0, 1);
-    } else if (hypothesisType === 'right') {
-      return 1 - jStat.normal.cdf(zStat, 0, 1);
-    } else {
-      return 2 * (1 - jStat.normal.cdf(Math.abs(zStat), 0, 1));
-    }
-  };
-  
-  const pValue = getPValue();
-  
-  // Decision
-  const makeDecision = () => {
-    if (hypothesisType === 'two') {
-      return Math.abs(zStat) > criticalValue;
-    } else if (hypothesisType === 'right') {
-      return zStat > criticalValue;
-    } else {
-      return zStat < -criticalValue;
-    }
-  };
-  
-  const rejectH0 = makeDecision();
-  
+  const { n, sampleMean, se, zStat, criticalValue, pValue, rejectH0 } = test;
+
   useMathJax(contentRef, [sampleData, mu0, sigma, alpha, hypothesisType]);
   
   return (
@@ -265,7 +221,7 @@ const WorkedExample = React.memo(function WorkedExample({
           <div className="text-sm text-neutral-300 space-y-2">
             <div className="text-center my-3">
               <span dangerouslySetInnerHTML={{ 
-                __html: `\\[SE = \\frac{\\sigma}{\\sqrt{n}} = \\frac{${sigma}}{\\sqrt{${n}}} = \\frac{${sigma}}{${Math.sqrt(n).toFixed(3)}} = ${se.toFixed(3)}\\]` 
+                __html: `\\[SE = \\frac{\\sigma}{\\sqrt{n}} = \\frac{${sigma}}{\\sqrt{${n}}} \\approx ${se.toFixed(4)}\\]`
               }} />
             </div>
           </div>
@@ -277,7 +233,7 @@ const WorkedExample = React.memo(function WorkedExample({
           <div className="text-sm text-neutral-300 space-y-2">
             <div className="my-3">
               <span dangerouslySetInnerHTML={{ 
-                __html: `\\[Z = \\frac{\\bar{x} - \\mu_0}{SE} = \\frac{${sampleMean.toFixed(3)} - ${mu0}}{${se.toFixed(3)}} = \\frac{${(sampleMean - mu0).toFixed(3)}}{${se.toFixed(3)}} = ${zStat.toFixed(3)}\\]` 
+                __html: `\\[z_{\\rm obs} = \\frac{\\bar{x} - \\mu_0}{SE} = \\frac{${sampleMean.toFixed(3)} - ${mu0}}{${sigma}/\\sqrt{${n}}} \\approx ${zStat.toFixed(3)}\\]`
               }} />
             </div>
           </div>
@@ -289,7 +245,7 @@ const WorkedExample = React.memo(function WorkedExample({
           <div className="text-sm text-neutral-300 space-y-2">
             <p>For <span dangerouslySetInnerHTML={{ __html: `\\(\\alpha = ${alpha}\\)` }} /> 
                {hypothesisType === 'two' ? ' (two-tailed)' : ' (one-tailed)'}:</p>
-            <p className="mt-2">Critical value: <span dangerouslySetInnerHTML={{ 
+            <p className="mt-2">Positive critical magnitude: <span dangerouslySetInnerHTML={{
               __html: `\\(z_{${hypothesisType === 'two' ? '\\alpha/2' : '\\alpha'}} = ${criticalValue.toFixed(3)}\\)` 
             }} /></p>
             <p className="mt-2">
@@ -303,7 +259,7 @@ const WorkedExample = React.memo(function WorkedExample({
               {hypothesisType === 'two' && <span dangerouslySetInnerHTML={{ __html: `\\(|${zStat.toFixed(3)}| = ${Math.abs(zStat).toFixed(3)}\\)` }} />}
               {hypothesisType !== 'two' && <span dangerouslySetInnerHTML={{ __html: `\\(Z = ${zStat.toFixed(3)}\\)` }} />}
               {' '}
-              {rejectH0 ? '>' : '<'}
+              {(hypothesisType === 'left' ? !rejectH0 : rejectH0) ? '>' : '<'}
               {' '}
               {hypothesisType === 'left' ? (-criticalValue).toFixed(3) : criticalValue.toFixed(3)},
               we <span className={rejectH0 ? 'text-red-400 font-bold' : 'text-green-400 font-bold'}>
@@ -317,30 +273,33 @@ const WorkedExample = React.memo(function WorkedExample({
         <div className="bg-neutral-900/50 rounded-lg p-4">
           <h4 className="font-bold text-white mb-3">Step 5: P-Value Method</h4>
           <div className="text-sm text-neutral-300 space-y-2">
-            <p>P-value calculation:</p>
+            <p>Use the observed z before rounding.</p>
             {hypothesisType === 'two' && (
-              <p className="mt-2">
-                <span dangerouslySetInnerHTML={{ 
-                  __html: `\\(p = 2 \\times P(Z > |${zStat.toFixed(3)}|) = 2 \\times ${(pValue/2).toFixed(4)} = ${pValue.toFixed(4)}\\)` 
+              <p className="mt-2 overflow-x-auto">
+                <span dangerouslySetInnerHTML={{
+                  __html: `\\(p = 2 \\times P(Z > |z_{\\rm obs}|)\\)`
+                }} />{' '}
+                <span dangerouslySetInnerHTML={{
+                  __html: `\\(\\approx 2 \\times ${(pValue/2).toFixed(6)} \\approx ${pValue.toFixed(6)}\\)`
                 }} />
               </p>
             )}
             {hypothesisType === 'right' && (
-              <p className="mt-2">
-                <span dangerouslySetInnerHTML={{ 
-                  __html: `\\(p = P(Z > ${zStat.toFixed(3)}) = ${pValue.toFixed(4)}\\)` 
+              <p className="mt-2 overflow-x-auto">
+                <span dangerouslySetInnerHTML={{
+                  __html: `\\(p = P(Z > z_{\\rm obs}) \\approx ${pValue.toFixed(6)}\\)`
                 }} />
               </p>
             )}
             {hypothesisType === 'left' && (
-              <p className="mt-2">
-                <span dangerouslySetInnerHTML={{ 
-                  __html: `\\(p = P(Z < ${zStat.toFixed(3)}) = ${pValue.toFixed(4)}\\)` 
+              <p className="mt-2 overflow-x-auto">
+                <span dangerouslySetInnerHTML={{
+                  __html: `\\(p = P(Z < z_{\\rm obs}) \\approx ${pValue.toFixed(6)}\\)`
                 }} />
               </p>
             )}
             <p className="mt-3">
-              Since p-value = {pValue.toFixed(4)} {pValue < alpha ? '<' : '>'} <span dangerouslySetInnerHTML={{ __html: `\\(\\alpha = ${alpha}\\)` }} />,
+              Since p-value = {pValue.toFixed(6)} {pValue < alpha ? '<' : '>'} <span dangerouslySetInnerHTML={{ __html: `\\(\\alpha = ${alpha}\\)` }} />,
               we <span className={pValue < alpha ? 'text-red-400 font-bold' : 'text-green-400 font-bold'}>
                 {pValue < alpha ? 'reject' : 'fail to reject'}
               </span> <span dangerouslySetInnerHTML={{ __html: `\\(H_0\\)` }} />
@@ -362,7 +321,7 @@ const WorkedExample = React.memo(function WorkedExample({
               ) : (
                 <>
                   There is insufficient evidence at the {(alpha * 100)}% significance level to conclude that 
-                  the mean strength differs from {mu0} kg/cm².
+                  the mean strength {hypothesisType === 'left' ? 'has decreased' : hypothesisType === 'right' ? 'has increased' : 'differs'} from {mu0} kg/cm².
                 </>
               )}
             </p>
@@ -373,512 +332,57 @@ const WorkedExample = React.memo(function WorkedExample({
   );
 });
 
-// Main Component
-export default function TestForMeanKnownVariance() {
-  // State management
-  const [hypothesisType, setHypothesisType] = useState('right'); // 'left', 'right', 'two'
-  const [significanceLevel, setSignificanceLevel] = useState(0.05);
-  const [showCriticalValue, setShowCriticalValue] = useState(true);
-  const [showPValue, setShowPValue] = useState(true);
-  const [showCI, setShowCI] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [customCritical, setCustomCritical] = useState(1.645);
-  
-  // Refs for visualizations
-  const mainVizRef = useRef(null);
-  const powerCurveRef = useRef(null);
-  
-  // Known parameters
-  const mu0 = 40;
-  const sigma = 1.2;
-  const n = SAMPLE_DATA.length;
-  const sampleMean = useMemo(() => 
-    SAMPLE_DATA.reduce((sum, x) => sum + x, 0) / n, []
-  );
-  
-  // Calculate test statistic
-  const testStatistic = useMemo(() => 
-    (sampleMean - mu0) / (sigma / Math.sqrt(n)), [sampleMean]
-  );
-  
-  // Calculate critical values based on hypothesis type
-  const criticalValues = useMemo(() => {
-    const z = jStat.normal.inv(1 - significanceLevel, 0, 1);
-    
-    switch (hypothesisType) {
-      case 'left':
-        return { lower: -z, upper: null };
-      case 'right':
-        return { lower: null, upper: z };
-      case 'two':
-        const z2 = jStat.normal.inv(1 - significanceLevel/2, 0, 1);
-        return { lower: -z2, upper: z2 };
-    }
-  }, [hypothesisType, significanceLevel]);
-  
-  // Calculate p-value
-  const pValue = useMemo(() => {
-    switch (hypothesisType) {
-      case 'left':
-        return jStat.normal.cdf(testStatistic, 0, 1);
-      case 'right':
-        return 1 - jStat.normal.cdf(testStatistic, 0, 1);
-      case 'two':
-        return 2 * (1 - jStat.normal.cdf(Math.abs(testStatistic), 0, 1));
-    }
-  }, [testStatistic, hypothesisType]);
-  
-  // Main visualization effect
-  useEffect(() => {
-    if (!mainVizRef.current) return;
-    
-    const svg = d3.select(mainVizRef.current);
-    svg.selectAll("*").remove();
-    
-    const width = mainVizRef.current.clientWidth || 800;
-    const height = 400;
-    const margin = { top: 40, right: 40, bottom: 60, left: 60 };
-    
-    const g = svg
-      .attr("width", width)
-      .attr("height", height)
-      .append("g")
-      .attr("transform", `translate(${margin.left},${margin.top})`);
-    
-    const innerWidth = width - margin.left - margin.right;
-    const innerHeight = height - margin.top - margin.bottom;
-    
-    // Create gradients
-    const defs = svg.append("defs");
-    
-    // Blue gradient for normal distribution
-    const blueGradient = defs.append("linearGradient")
-      .attr("id", "blue-gradient")
-      .attr("x1", "0%")
-      .attr("y1", "0%")
-      .attr("x2", "0%")
-      .attr("y2", "100%");
-    blueGradient.append("stop")
-      .attr("offset", "0%")
-      .attr("style", "stop-color:#3b82f6;stop-opacity:0.6");
-    blueGradient.append("stop")
-      .attr("offset", "100%")
-      .attr("style", "stop-color:#1e40af;stop-opacity:0.1");
-    
-    // Red gradient for rejection region
-    const redGradient = defs.append("linearGradient")
-      .attr("id", "red-gradient")
-      .attr("x1", "0%")
-      .attr("y1", "0%")
-      .attr("x2", "0%")
-      .attr("y2", "100%");
-    redGradient.append("stop")
-      .attr("offset", "0%")
-      .attr("style", "stop-color:#ef4444;stop-opacity:0.7");
-    redGradient.append("stop")
-      .attr("offset", "100%")
-      .attr("style", "stop-color:#dc2626;stop-opacity:0.2");
-    
-    // Green gradient for acceptance region
-    const greenGradient = defs.append("linearGradient")
-      .attr("id", "green-gradient")
-      .attr("x1", "0%")
-      .attr("y1", "0%")
-      .attr("x2", "0%")
-      .attr("y2", "100%");
-    greenGradient.append("stop")
-      .attr("offset", "0%")
-      .attr("style", "stop-color:#10b981;stop-opacity:0.5");
-    greenGradient.append("stop")
-      .attr("offset", "100%")
-      .attr("style", "stop-color:#059669;stop-opacity:0.1");
-    
-    // Purple gradient for p-value area
-    const purpleGradient = defs.append("linearGradient")
-      .attr("id", "purple-gradient")
-      .attr("x1", "0%")
-      .attr("y1", "0%")
-      .attr("x2", "0%")
-      .attr("y2", "100%");
-    purpleGradient.append("stop")
-      .attr("offset", "0%")
-      .attr("style", "stop-color:#a855f7;stop-opacity:0.8");
-    purpleGradient.append("stop")
-      .attr("offset", "100%")
-      .attr("style", "stop-color:#7c3aed;stop-opacity:0.3");
-    
-    // Scales
-    const xScale = d3.scaleLinear()
-      .domain([-4, 4])
-      .range([0, innerWidth]);
-    
-    const yScale = d3.scaleLinear()
-      .domain([0, 0.45])
-      .range([innerHeight, 0]);
-    
-    // Normal curve data
-    const normalCurve = d3.range(-4, 4.01, 0.01).map(z => ({
-      x: z,
-      y: jStat.normal.pdf(z, 0, 1)
-    }));
-    
-    // Line generator
-    const line = d3.line()
-      .x(d => xScale(d.x))
-      .y(d => yScale(d.y))
-      .curve(d3.curveBasis);
-    
-    // Area generator
-    const area = d3.area()
-      .x(d => xScale(d.x))
-      .y0(innerHeight)
-      .y1(d => yScale(d.y))
-      .curve(d3.curveBasis);
-    
-    // Draw axes
-    g.append("g")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale).ticks(9))
-      .style("font-size", "12px")
-      .style("color", "#9ca3af")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    g.append("g")
-      .call(d3.axisLeft(yScale).tickFormat(d => d.toFixed(2)))
-      .style("font-size", "12px")
-      .style("color", "#9ca3af")
-      .selectAll("text")
-      .attr("fill", "#f3f4f6");
-    
-    // Axis labels
-    g.append("text")
-      .attr("x", innerWidth / 2)
-      .attr("y", innerHeight + 45)
-      .attr("text-anchor", "middle")
-      .style("font-size", "14px")
-      .style("fill", "white")
-      .text("Standard Normal (Z)");
-    
-    g.append("text")
-      .attr("transform", "rotate(-90)")
-      .attr("y", -50)
-      .attr("x", -innerHeight / 2)
-      .attr("text-anchor", "middle")
-      .style("font-size", "14px")
-      .style("fill", "white")
-      .text("Probability Density");
-    
-    // Add grid lines
-    g.append("g")
-      .attr("class", "grid")
-      .attr("transform", `translate(0,${innerHeight})`)
-      .call(d3.axisBottom(xScale)
-        .tickSize(-innerHeight)
-        .tickFormat("")
-      )
-      .style("stroke", "#64748b")
-      .style("stroke-dasharray", "3,3")
-      .style("opacity", 0.5);
-    
-    g.append("g")
-      .attr("class", "grid")
-      .call(d3.axisLeft(yScale)
-        .tickSize(-innerWidth)
-        .tickFormat("")
-      )
-      .style("stroke", "#64748b")
-      .style("stroke-dasharray", "3,3")
-      .style("opacity", 0.5);
+const mu0 = 40;
+const sigma = 1.2;
 
-    // Fill area under normal curve with gradient
-    const normalArea = g.append("path")
-      .datum(normalCurve)
-      .attr("fill", "url(#blue-gradient)")
-      .attr("d", area)
-      .style("opacity", 0);
-    
-    normalArea.transition()
-      .duration(1200)
-      .ease(d3.easeCubicOut)
-      .style("opacity", 1);
-    
-    // Draw normal curve with animation
-    const normalPath = g.append("path")
-      .datum(normalCurve)
-      .attr("fill", "none")
-      .attr("stroke", "#3b82f6")
-      .attr("stroke-width", 3)
-      .attr("d", line)
-      .style("opacity", 0)
-      .style("filter", "drop-shadow(0 0 6px rgba(59, 130, 246, 0.4))");
-    
-    normalPath.transition()
-      .duration(1200)
-      .ease(d3.easeCubicOut)
-      .style("opacity", 1);
-    
-    // Draw rejection regions based on hypothesis type with animation
-    if (showCriticalValue && criticalValues.upper !== null) {
-      const upperReject = normalCurve.filter(d => d.x >= criticalValues.upper);
-      const upperRejectArea = g.append("path")
-        .datum(upperReject)
-        .attr("fill", "url(#red-gradient)")
-        .attr("d", area)
-        .style("opacity", 0);
-      
-      upperRejectArea.transition()
-        .duration(800)
-        .delay(400)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-      
-      // Critical value line
-      const upperLine = g.append("line")
-        .attr("x1", xScale(criticalValues.upper))
-        .attr("x2", xScale(criticalValues.upper))
-        .attr("y1", 0)
-        .attr("y2", innerHeight)
-        .attr("stroke", "#ef4444")
-        .attr("stroke-width", 3)
-        .attr("stroke-dasharray", "5,5")
-        .style("opacity", 0)
-        .style("filter", "drop-shadow(0 0 4px rgba(239, 68, 68, 0.4))");
-      
-      upperLine.transition()
-        .duration(600)
-        .delay(600)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-      
-      // Label
-      const upperLabel = g.append("text")
-        .attr("x", xScale(criticalValues.upper))
-        .attr("y", -10)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#ef4444")
-        .style("font-size", "12px")
-        .style("font-weight", "bold")
-        .text(`z = ${criticalValues.upper.toFixed(3)}`)
-        .style("opacity", 0);
-      
-      upperLabel.transition()
-        .duration(400)
-        .delay(800)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-    }
-    
-    if (showCriticalValue && criticalValues.lower !== null) {
-      const lowerReject = normalCurve.filter(d => d.x <= criticalValues.lower);
-      const lowerRejectArea = g.append("path")
-        .datum(lowerReject)
-        .attr("fill", "url(#red-gradient)")
-        .attr("d", area)
-        .style("opacity", 0);
-      
-      lowerRejectArea.transition()
-        .duration(800)
-        .delay(400)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-      
-      // Critical value line
-      const lowerLine = g.append("line")
-        .attr("x1", xScale(criticalValues.lower))
-        .attr("x2", xScale(criticalValues.lower))
-        .attr("y1", 0)
-        .attr("y2", innerHeight)
-        .attr("stroke", "#ef4444")
-        .attr("stroke-width", 3)
-        .attr("stroke-dasharray", "5,5")
-        .style("opacity", 0)
-        .style("filter", "drop-shadow(0 0 4px rgba(239, 68, 68, 0.4))");
-      
-      lowerLine.transition()
-        .duration(600)
-        .delay(600)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-      
-      // Label
-      const lowerLabel = g.append("text")
-        .attr("x", xScale(criticalValues.lower))
-        .attr("y", -10)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#ef4444")
-        .style("font-size", "12px")
-        .style("font-weight", "bold")
-        .text(`z = ${criticalValues.lower.toFixed(3)}`)
-        .style("opacity", 0);
-      
-      lowerLabel.transition()
-        .duration(400)
-        .delay(800)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 1);
-    }
-    
-    // Draw p-value area if enabled with animation
-    if (showPValue) {
-      let pValueData;
-      if (hypothesisType === 'right') {
-        pValueData = normalCurve.filter(d => d.x >= testStatistic);
-      } else if (hypothesisType === 'left') {
-        pValueData = normalCurve.filter(d => d.x <= testStatistic);
-      } else {
-        // Two-tailed: show both tails
-        pValueData = normalCurve.filter(d => Math.abs(d.x) >= Math.abs(testStatistic));
-      }
-      
-      const pValueArea = g.append("path")
-        .datum(pValueData)
-        .attr("fill", "url(#purple-gradient)")
-        .attr("d", area)
-        .style("opacity", 0);
-      
-      pValueArea.transition()
-        .duration(800)
-        .delay(1000)
-        .ease(d3.easeCubicOut)
-        .style("opacity", 0.7);
-    }
-    
-    // Draw test statistic line with animation
-    const testStatLine = g.append("line")
-      .attr("x1", xScale(testStatistic))
-      .attr("x2", xScale(testStatistic))
-      .attr("y1", 0)
-      .attr("y2", innerHeight)
-      .attr("stroke", "#3b82f6")
-      .attr("stroke-width", 4)
-      .style("filter", "drop-shadow(0 0 8px rgba(59, 130, 246, 0.6))")
-      .style("opacity", 0);
-    
-    testStatLine.transition()
-      .duration(800)
-      .delay(1200)
-      .ease(d3.easeCubicOut)
-      .style("opacity", 1);
-    
-    // Animated test statistic marker
-    const testStatMarker = g.append("circle")
-      .attr("cx", xScale(testStatistic))
-      .attr("cy", yScale(jStat.normal.pdf(testStatistic, 0, 1)))
-      .attr("r", 0)
-      .attr("fill", "#3b82f6")
-      .attr("stroke", "#ffffff")
-      .attr("stroke-width", 2)
-      .style("filter", "drop-shadow(0 0 8px rgba(59, 130, 246, 0.8))");
-    
-    testStatMarker.transition()
-      .duration(600)
-      .delay(1400)
-      .ease(d3.easeCubicOut)
-      .attr("r", 8);
-    
-    // Test statistic label
-    const testStatLabel = g.append("text")
-      .attr("x", xScale(testStatistic))
-      .attr("y", yScale(0.4))
-      .attr("text-anchor", "middle")
-      .attr("fill", "#3b82f6")
-      .style("font-size", "16px")
-      .style("font-weight", "bold")
-      .style("text-shadow", "0 0 8px rgba(59, 130, 246, 0.8)")
-      .text(`Z = ${testStatistic.toFixed(3)}`)
-      .style("opacity", 0);
-    
-    testStatLabel.transition()
-      .duration(400)
-      .delay(1600)
-      .ease(d3.easeCubicOut)
-      .style("opacity", 1);
-    
-    // Add professional labels panel
-    const labelsGroup = g.append("g")
-      .attr("class", "labels-panel")
-      .style("opacity", 0);
-    
-    let labelY = 20;
-    
-    if (showCriticalValue) {
-      labelsGroup.append("rect")
-        .attr("x", innerWidth - 120)
-        .attr("y", labelY - 15)
-        .attr("width", 110)
-        .attr("height", 20)
-        .attr("fill", "rgba(239, 68, 68, 0.1)")
-        .attr("stroke", "#ef4444")
-        .attr("stroke-width", 1)
-        .attr("rx", 4);
-      
-      labelsGroup.append("text")
-        .attr("x", innerWidth - 65)
-        .attr("y", labelY)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#ef4444")
-        .style("font-size", "12px")
-        .style("font-weight", "bold")
-        .text(`α = ${significanceLevel}`);
-      
-      labelY += 30;
-    }
-    
-    if (showPValue) {
-      labelsGroup.append("rect")
-        .attr("x", innerWidth - 140)
-        .attr("y", labelY - 15)
-        .attr("width", 130)
-        .attr("height", 20)
-        .attr("fill", "rgba(168, 85, 247, 0.1)")
-        .attr("stroke", "#a855f7")
-        .attr("stroke-width", 1)
-        .attr("rx", 4);
-      
-      labelsGroup.append("text")
-        .attr("x", innerWidth - 75)
-        .attr("y", labelY)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#a855f7")
-        .style("font-size", "12px")
-        .style("font-weight", "bold")
-        .text(`p = ${pValue.toFixed(4)}`);
-    }
-    
-    labelsGroup.transition()
-      .duration(600)
-      .delay(1800)
-      .ease(d3.easeCubicOut)
-      .style("opacity", 1);
-    
-  }, [testStatistic, criticalValues, significanceLevel, hypothesisType, showCriticalValue, showPValue]);
-  
-  // Confidence interval calculations
-  const confidenceInterval = useMemo(() => {
-    const z = jStat.normal.inv(1 - significanceLevel/2, 0, 1);
-    const margin = z * sigma / Math.sqrt(n);
-    return {
-      lower: sampleMean - margin,
-      upper: sampleMean + margin,
-      contains: mu0 >= sampleMean - margin && mu0 <= sampleMean + margin
-    };
-  }, [sampleMean, significanceLevel]);
-  
+export default function TestForMeanKnownVariance() {
+  const [hypothesisType, setHypothesisType] = useState('right');
+  const [significanceLevel, setSignificanceLevel] = useState(0.05);
+  const test = useMemo(() => meanTest({
+    sampleData: SAMPLE_DATA, mu0, sigma, alpha: significanceLevel, hypothesisType,
+  }), [hypothesisType, significanceLevel]);
+
   return (
-    <VisualizationContainer
+    <VisualizationContainer className={styles.shell}
       title="Test for a Mean with Known Variance"
-      description="Learn how to test hypotheses about population means when variance is known using the z-test."
     >
       <div className="space-y-8">
-        {/* Back to Hub Button */}
         <BackToHub chapter={6} />
+
+        <NormalTails test={test} side={hypothesisType} setSide={setHypothesisType}
+          alpha={significanceLevel} setAlpha={setSignificanceLevel} />
+
+        {/* Introduction */}
+        <VisualizationSection>
+          <div className="text-center space-y-6">
+            <div className="flex items-center justify-center gap-4">
+              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
+                <Target className="w-8 h-8 text-white" />
+              </div>
+              <div>
+                <h3 className="text-3xl font-bold text-white mb-2">Manufacturing Quality Control</h3>
+                <p className="text-teal-400 font-medium">Z-Test for Known Variance</p>
+              </div>
+            </div>
+
+            <div className="max-w-4xl mx-auto">
+              <p className="text-neutral-300 text-lg leading-relaxed">
+                A cement manufacturer has modified their production process. Components are supposed to have
+                a mean strength of <span className="text-blue-400 font-semibold">μ = 40 kg/cm²</span> with known standard deviation
+                <span className="text-teal-400 font-semibold">σ = 1.2 kg/cm²</span>.
+                Assume independent, normally distributed strengths. We test a sample of <span className="text-purple-400 font-semibold">12 components</span> to determine if the process mean has changed.
+              </p>
+            </div>
+
+            <HypothesisDisplay hypothesisType={hypothesisType} />
+          </div>
+        </VisualizationSection>
 
         {/* Learning Context Section */}
         <VisualizationSection>
           <InterpretationBox title="Learning Context" theme="blue">
             <p className="text-sm">
-              The z-test for a mean represents the simplest hypothesis testing scenario—when population variance is known. 
+              A z-test compares a sample mean with a hypothesized mean when the population variance is known.
               While rare in practice, this case provides the clearest introduction to test construction and the relationship 
               between test statistics, critical values, and p-values.
             </p>
@@ -892,7 +396,7 @@ export default function TestForMeanKnownVariance() {
             </p>
           </InterpretationBox>
           
-          <SemanticGradientGrid title="Key Components" theme="blue">
+          <SemanticGradientGrid title="Key Components of a Two-Sided Test" theme="blue">
             <SemanticGradientCard
               title="Test Statistic"
               description="Standardized distance from null"
@@ -924,32 +428,6 @@ export default function TestForMeanKnownVariance() {
           </SemanticGradientGrid>
         </VisualizationSection>
 
-        {/* Introduction */}
-        <VisualizationSection>
-          <div className="text-center space-y-6">
-            <div className="flex items-center justify-center gap-4">
-              <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-full flex items-center justify-center">
-                <Target className="w-8 h-8 text-white" />
-              </div>
-              <div>
-                <h3 className="text-3xl font-bold text-white mb-2">Manufacturing Quality Control</h3>
-                <p className="text-teal-400 font-medium">Z-Test for Known Variance</p>
-              </div>
-            </div>
-            
-            <div className="max-w-4xl mx-auto">
-              <p className="text-neutral-300 text-lg leading-relaxed">
-                A cement manufacturer has modified their production process. Components are supposed to have 
-                a mean strength of <span className="text-blue-400 font-semibold">μ = 40 kg/cm²</span> with known standard deviation 
-                <span className="text-teal-400 font-semibold">σ = 1.2 kg/cm²</span>. 
-                We test a sample of <span className="text-purple-400 font-semibold">12 components</span> to determine if the process mean has changed.
-              </p>
-            </div>
-            
-            <HypothesisDisplay hypothesisType={hypothesisType} />
-          </div>
-        </VisualizationSection>
-
         {/* When is Variance Known? */}
         <VisualizationSection className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 rounded-lg p-6 border border-amber-500/20">
           <h3 className="text-xl font-bold text-amber-400 mb-4">When is Variance Actually Known?</h3>
@@ -959,7 +437,7 @@ export default function TestForMeanKnownVariance() {
               <ul className="text-sm text-neutral-300 space-y-2">
                 <li className="flex items-start">
                   <span className="text-amber-400 mr-2">•</span>
-                  <span><strong>Manufacturing:</strong> Years of historical data from stable processes</span>
+                  <span><strong>Manufacturing:</strong> A process model specifies the population variance</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-amber-400 mr-2">•</span>
@@ -967,7 +445,7 @@ export default function TestForMeanKnownVariance() {
                 </li>
                 <li className="flex items-start">
                   <span className="text-amber-400 mr-2">•</span>
-                  <span><strong>Quality control:</strong> Long-term process monitoring data</span>
+                  <span><strong>Quality control:</strong> An established standard deviation treated as fixed for this analysis</span>
                 </li>
                 <li className="flex items-start">
                   <span className="text-amber-400 mr-2">•</span>
@@ -983,8 +461,8 @@ export default function TestForMeanKnownVariance() {
                   <p className="font-semibold text-amber-300">Use Z-test when:</p>
                   <ul className="text-xs mt-1 space-y-1">
                     <li>• Population variance is truly known</li>
-                    <li>• Sample size is large (n {'>'} 30) - CLT applies</li>
-                    <li>• Historical data provides reliable σ estimate</li>
+                    <li>• The sample mean is normal or well approximated by a normal distribution</li>
+                    <li>• Independent observations with the same distribution</li>
                   </ul>
                 </div>
                 
@@ -992,7 +470,7 @@ export default function TestForMeanKnownVariance() {
                   <p className="font-semibold text-orange-300">Use T-test when:</p>
                   <ul className="text-xs mt-1 space-y-1">
                     <li>• Population variance is unknown (most common)</li>
-                    <li>• Small sample size (n {'<'} 30)</li>
+                    <li>• For small samples, check that the population is close to normal</li>
                     <li>• Estimating σ from the sample itself</li>
                   </ul>
                 </div>
@@ -1002,7 +480,7 @@ export default function TestForMeanKnownVariance() {
           
           <div className="mt-4 p-3 bg-amber-900/30 rounded">
             <p className="text-sm text-amber-300">
-              <span className="font-semibold">Note:</span> In practice, σ is rarely truly known. The z-test is often taught first 
+              <span className="font-semibold">Note:</span> Historical estimates and calibration records alone do not make σ known. The z-test is often taught first
               because it's simpler mathematically, but the t-test is more commonly used in real applications.
             </p>
           </div>
@@ -1011,289 +489,9 @@ export default function TestForMeanKnownVariance() {
         {/* Mathematical Framework */}
         <MathematicalFramework />
 
-        {/* Interactive Controls */}
-        <VisualizationSection className="bg-neutral-800/50 rounded-lg p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <Settings className="w-6 h-6 text-teal-400" />
-            <h4 className="text-lg font-bold text-white">Test Configuration</h4>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-6">
-            <ControlGroup label="Alternative Hypothesis">
-              <div className="space-y-2">
-                {[
-                  { value: 'two', label: 'μ ≠ 40', desc: 'Two-sided', icon: TrendingUp },
-                  { value: 'right', label: 'μ > 40', desc: 'Right-sided', icon: TrendingUp },
-                  { value: 'left', label: 'μ < 40', desc: 'Left-sided', icon: TrendingUp }
-                ].map(({ value, label, desc, icon: Icon }) => (
-                  <button
-                    key={value}
-                    onClick={() => setHypothesisType(value)}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-md text-sm font-medium transition-all duration-200 ${
-                      hypothesisType === value
-                        ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-500/50'
-                        : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <div className="text-left">
-                      <div className="font-semibold">{label}</div>
-                      <div className="text-xs opacity-75">{desc}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </ControlGroup>
-
-            <ControlGroup label="Significance Level (α)">
-              <div className="space-y-2">
-                {[0.01, 0.05, 0.10].map(alpha => (
-                  <button
-                    key={alpha}
-                    onClick={() => setSignificanceLevel(alpha)}
-                    className={`w-full flex items-center justify-between px-4 py-3 rounded-md text-sm font-medium transition-all duration-200 ${
-                      significanceLevel === alpha
-                        ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-500/50'
-                        : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600 hover:text-white'
-                    }`}
-                  >
-                    <span>α = {alpha}</span>
-                    <span className="text-xs opacity-75">{(alpha * 100)}%</span>
-                  </button>
-                ))}
-              </div>
-            </ControlGroup>
-
-            <ControlGroup label="Display Options">
-              <div className="space-y-3">
-                <button
-                  onClick={() => setShowCriticalValue(!showCriticalValue)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-md text-sm font-medium transition-all duration-200 ${
-                    showCriticalValue
-                      ? 'bg-red-600 text-white shadow-md'
-                      : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600 hover:text-white'
-                  }`}
-                >
-                  {showCriticalValue ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                  <span>Critical Values</span>
-                </button>
-                
-                <button
-                  onClick={() => setShowPValue(!showPValue)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-md text-sm font-medium transition-all duration-200 ${
-                    showPValue
-                      ? 'bg-purple-600 text-white shadow-md'
-                      : 'bg-neutral-700 text-neutral-300 hover:bg-neutral-600 hover:text-white'
-                  }`}
-                >
-                  {showPValue ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-                  <span>P-Value Area</span>
-                </button>
-              </div>
-            </ControlGroup>
-          </div>
-        </VisualizationSection>
-
-        {/* Main Visualization */}
-        <GraphContainer title="Hypothesis Test Visualization">
-          <svg ref={mainVizRef} className="w-full"></svg>
-        </GraphContainer>
-
-        {/* Test Results Summary */}
-        <div className="grid md:grid-cols-4 gap-6">
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="bg-gradient-to-br from-teal-500/10 to-teal-600/10 border border-teal-500/30 rounded-lg p-6"
-          >
-            <div className="flex items-center gap-3 mb-3">
-              <Calculator className="w-6 h-6 text-teal-400" />
-              <h4 className="text-lg font-bold text-teal-400">Sample Mean</h4>
-            </div>
-            <div className="text-3xl font-mono font-bold text-teal-400">
-              {sampleMean.toFixed(3)}
-            </div>
-            <p className="text-xs text-neutral-400 mt-2">
-              n = {n} components
-            </p>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="bg-gradient-to-br from-blue-500/10 to-blue-600/10 border border-blue-500/30 rounded-lg p-6"
-          >
-            <div className="flex items-center gap-3 mb-3">
-              <Target className="w-6 h-6 text-blue-400" />
-              <h4 className="text-lg font-bold text-blue-400">Test Statistic</h4>
-            </div>
-            <div className="text-3xl font-mono font-bold text-blue-400">
-              Z = {testStatistic.toFixed(3)}
-            </div>
-            <p className="text-xs text-neutral-400 mt-2">
-              Standardized difference
-            </p>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className={`bg-gradient-to-br rounded-lg p-6 border ${
-              pValue < significanceLevel
-                ? 'from-red-500/10 to-red-600/10 border-red-500/30'
-                : 'from-green-500/10 to-green-600/10 border-green-500/30'
-            }`}
-          >
-            <div className="flex items-center gap-3 mb-3">
-              {pValue < significanceLevel ? (
-                <AlertCircle className="w-6 h-6 text-red-400" />
-              ) : (
-                <Shield className="w-6 h-6 text-green-400" />
-              )}
-              <h4 className={`text-lg font-bold ${
-                pValue < significanceLevel ? 'text-red-400' : 'text-green-400'
-              }`}>P-value</h4>
-            </div>
-            <div className={`text-3xl font-mono font-bold ${
-              pValue < significanceLevel ? 'text-red-400' : 'text-green-400'
-            }`}>
-              {pValue < 0.001 ? '< 0.001' : pValue.toFixed(4)}
-            </div>
-            <p className="text-xs text-neutral-400 mt-2">
-              {pValue < significanceLevel ? 'Reject H₀' : 'Fail to reject H₀'}
-            </p>
-          </motion.div>
-
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.4 }}
-            className="bg-gradient-to-br from-purple-500/10 to-purple-600/10 border border-purple-500/30 rounded-lg p-6"
-          >
-            <div className="flex items-center gap-3 mb-3">
-              <BarChart3 className="w-6 h-6 text-purple-400" />
-              <h4 className="text-lg font-bold text-purple-400">{((1 - significanceLevel) * 100)}% CI</h4>
-            </div>
-            <div className="text-sm font-mono font-bold text-purple-400">
-              ({confidenceInterval.lower.toFixed(3)}, {confidenceInterval.upper.toFixed(3)})
-            </div>
-            <p className="text-xs text-neutral-400 mt-2">
-              {confidenceInterval.contains ? 'Contains μ₀' : 'Excludes μ₀'}
-            </p>
-          </motion.div>
-        </div>
-
-        {/* Three Methods Comparison */}
-        <VisualizationSection className="bg-gradient-to-br from-teal-900/20 to-teal-800/20 border border-teal-500/30 rounded-lg p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <TrendingUp className="w-6 h-6 text-teal-400" />
-            <h3 className="text-xl font-bold text-teal-400">Three Equivalent Approaches</h3>
-          </div>
-          
-          <div className="grid md:grid-cols-3 gap-6">
-            <motion.div 
-              className="bg-neutral-900/50 rounded-lg p-4 border border-neutral-700/50"
-              whileHover={{ scale: 1.02 }}
-              transition={{ duration: 0.2 }}
-            >
-              <h4 className="font-bold text-white mb-3 flex items-center gap-2">
-                <Shield className="w-5 h-5 text-red-400" />
-                Critical Value Method
-              </h4>
-              <div className="text-sm text-neutral-300 space-y-3">
-                <p>Compare test statistic to critical value:</p>
-                <div className="bg-neutral-800/50 rounded p-3">
-                  <p className="font-mono text-center text-blue-400">
-                    {hypothesisType === 'two' && `|${testStatistic.toFixed(3)}| ${Math.abs(testStatistic) > criticalValues.upper ? '>' : '<'} ${criticalValues.upper?.toFixed(3)}`}
-                    {hypothesisType === 'right' && `${testStatistic.toFixed(3)} ${testStatistic > criticalValues.upper ? '>' : '<'} ${criticalValues.upper?.toFixed(3)}`}
-                    {hypothesisType === 'left' && `${testStatistic.toFixed(3)} ${testStatistic < criticalValues.lower ? '<' : '>'} ${criticalValues.lower?.toFixed(3)}`}
-                  </p>
-                </div>
-                <p className={`text-center font-bold text-lg ${
-                  (hypothesisType === 'two' && Math.abs(testStatistic) > criticalValues.upper) ||
-                  (hypothesisType === 'right' && testStatistic > criticalValues.upper) ||
-                  (hypothesisType === 'left' && testStatistic < criticalValues.lower)
-                    ? 'text-red-400' : 'text-green-400'
-                }`}>
-                  {(hypothesisType === 'two' && Math.abs(testStatistic) > criticalValues.upper) ||
-                   (hypothesisType === 'right' && testStatistic > criticalValues.upper) ||
-                   (hypothesisType === 'left' && testStatistic < criticalValues.lower)
-                    ? 'Reject H₀' : 'Fail to reject H₀'}
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div 
-              className="bg-neutral-900/50 rounded-lg p-4 border border-neutral-700/50"
-              whileHover={{ scale: 1.02 }}
-              transition={{ duration: 0.2 }}
-            >
-              <h4 className="font-bold text-white mb-3 flex items-center gap-2">
-                <Target className="w-5 h-5 text-purple-400" />
-                P-Value Method
-              </h4>
-              <div className="text-sm text-neutral-300 space-y-3">
-                <p>Compare p-value to significance level:</p>
-                <div className="bg-neutral-800/50 rounded p-3">
-                  <p className="font-mono text-center text-purple-400">
-                    {pValue.toFixed(4)} {pValue < significanceLevel ? '<' : '>'} {significanceLevel}
-                  </p>
-                </div>
-                <p className={`text-center font-bold text-lg ${
-                  pValue < significanceLevel ? 'text-red-400' : 'text-green-400'
-                }`}>
-                  {pValue < significanceLevel ? 'Reject H₀' : 'Fail to reject H₀'}
-                </p>
-              </div>
-            </motion.div>
-
-            <motion.div 
-              className="bg-neutral-900/50 rounded-lg p-4 border border-neutral-700/50"
-              whileHover={{ scale: 1.02 }}
-              transition={{ duration: 0.2 }}
-            >
-              <h4 className="font-bold text-white mb-3 flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-teal-400" />
-                Confidence Interval
-              </h4>
-              <div className="text-sm text-neutral-300 space-y-3">
-                <p>Check if μ₀ is in the CI:</p>
-                <div className="bg-neutral-800/50 rounded p-3">
-                  <p className="font-mono text-center text-teal-400 text-xs">
-                    {mu0} {confidenceInterval.contains ? '∈' : '∉'} ({confidenceInterval.lower.toFixed(2)}, {confidenceInterval.upper.toFixed(2)})
-                  </p>
-                </div>
-                <p className={`text-center font-bold text-lg ${
-                  !confidenceInterval.contains ? 'text-red-400' : 'text-green-400'
-                }`}>
-                  {!confidenceInterval.contains ? 'Reject H₀' : 'Fail to reject H₀'}
-                </p>
-              </div>
-            </motion.div>
-          </div>
-
-          <motion.div 
-            className="mt-6 bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 1, duration: 0.6 }}
-          >
-            <p className="text-sm text-neutral-300 text-center">
-              <Info className="w-4 h-4 inline mr-2 text-yellow-400" />
-              <strong className="text-yellow-400">Key Insight:</strong> All three methods always give the same conclusion!
-            </p>
-          </motion.div>
-        </VisualizationSection>
-
         {/* Worked Example */}
-        <WorkedExample 
+        <WorkedExample
+          test={test}
           sampleData={SAMPLE_DATA}
           mu0={mu0}
           sigma={sigma}
@@ -1310,7 +508,7 @@ export default function TestForMeanKnownVariance() {
               <h4 className="font-bold text-white mb-2">When to Use Z-Test</h4>
               <ul className="text-neutral-300 space-y-1">
                 <li>• Population standard deviation σ is known</li>
-                <li>• Population is normal OR n ≥ 30 (CLT)</li>
+                <li>• The sample mean is normal or approximately normal</li>
                 <li>• Testing hypothesis about population mean μ</li>
                 <li>• If σ unknown, use t-test instead</li>
               </ul>
@@ -1320,7 +518,7 @@ export default function TestForMeanKnownVariance() {
               <h4 className="font-bold text-white mb-2">Sample Size Effects</h4>
               <ul className="text-neutral-300 space-y-1">
                 <li>• Larger n → Smaller standard error</li>
-                <li>• Smaller SE → Larger test statistic</li>
+                <li>• For a fixed nonzero difference, smaller SE increases |Z|</li>
                 <li>• More likely to detect true differences</li>
                 <li>• Power increases with sample size</li>
               </ul>

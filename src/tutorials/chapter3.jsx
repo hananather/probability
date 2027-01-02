@@ -3,132 +3,24 @@
 
 export const tutorial_3_0_1 = [
   {
-    title: "From Discrete to Continuous",
-    content: (
-      <div className="space-y-3">
-        <p className="text-base">Moving from <em className="text-blue-400">counting</em> to <em className="text-green-400">measuring</em>:</p>
-        <div className="bg-neutral-900 p-4 rounded-lg border border-cyan-500/20">
-          <p className="text-cyan-400 font-mono text-lg text-center mb-2">lim P(X = x) → f(x)dx</p>
-          <p className="text-sm text-neutral-400 text-center">
-            As bins shrink, histograms become smooth curves
-          </p>
-        </div>
-        <div className="mt-3 p-3 bg-neutral-800 rounded">
-          <p className="text-yellow-400 text-sm mb-1">💡 Key Insight:</p>
-          <p className="text-xs text-neutral-300">
-            Continuous RVs have zero probability at any single point - we measure probability over intervals!
-          </p>
-        </div>
-      </div>
-    )
+    title: "Counting and measuring",
+    content: <p>A count of heads can be 0, 1 or 2 after two flips. A measurement error can fall anywhere along a scale, including between two marks on a ruler.</p>
   },
   {
-    title: "The Histogram Transformation",
-    content: (
-      <div className="space-y-3">
-        <p>Watch how increasing bin count reveals the underlying distribution:</p>
-        <div className="space-y-2 text-sm">
-          <div className="flex items-start gap-2">
-            <span className="text-blue-400">📊</span>
-            <div>
-              <strong>Adjust bin count:</strong> Use the slider to change granularity
-              <p className="text-xs text-neutral-500">More bins = smoother approximation</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-2">
-            <span className="text-green-400">📈</span>
-            <div>
-              <strong>Observe convergence:</strong> Histogram approaches the true PDF
-              <p className="text-xs text-neutral-500">The smooth curve is the limit</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-2">
-            <span className="text-purple-400">🎯</span>
-            <div>
-              <strong>Select intervals:</strong> Drag to highlight regions
-              <p className="text-xs text-neutral-500">Area under curve = probability</p>
-            </div>
-          </div>
-        </div>
-        <p className="text-sm text-cyan-400 mt-2">
-          🎯 Try it: Increase bins from 5 to 50 and watch the magic!
-        </p>
-      </div>
-    ),
-    position: 'bottom'
+    title: "Regroup the same readings",
+    content: <p>Switch between 5 and 50 bins. Wide bins can hide details. With narrow bins, some bars may be empty and nearby bars can have very different heights. The underlying sample stays the same.</p>
   },
   {
-    title: "The Fundamental Difference",
-    content: (
-      <div className="space-y-3">
-        <p className="text-base mb-2">Discrete vs Continuous probabilities:</p>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-blue-900/20 p-3 rounded border border-blue-500/30">
-            <p className="text-blue-400 font-semibold text-sm mb-1">Discrete (PMF)</p>
-            <p className="font-mono text-xs mt-1">P(X = x) {'>'}0</p>
-            <p className="text-xs text-neutral-500 mt-1">Heights are probabilities</p>
-          </div>
-          <div className="bg-green-900/20 p-3 rounded border border-green-500/30">
-            <p className="text-green-400 font-semibold text-sm mb-1">Continuous (PDF)</p>
-            <p className="font-mono text-xs mt-1">P(X = x) = 0</p>
-            <p className="text-xs text-neutral-500 mt-1">Areas are probabilities</p>
-          </div>
-        </div>
-        <div className="mt-3 p-3 bg-neutral-800 rounded">
-          <p className="text-yellow-400 text-sm mb-1">⚠️ Important:</p>
-          <p className="text-xs text-neutral-300">
-            PDF values can exceed 1! They're density, not probability.
-          </p>
-        </div>
-      </div>
-    )
+    title: "Read a bar by its area",
+    content: <p>In the second step, select a bar or move the selected bin slider. Multiply the bar’s density by its width to recover the fraction of observations in that bin. Density can exceed 1.</p>
   },
   {
-    title: "Understanding Area as Probability",
-    content: (
-      <div className="space-y-3">
-        <p className="text-base">For continuous RVs, probability is area:</p>
-        <div className="bg-gradient-to-r from-blue-900/20 to-green-900/20 p-4 rounded-lg border border-neutral-600">
-          <p className="text-center font-mono text-lg mb-2">P(a ≤ X ≤ b) = ∫ᵇₐ f(x)dx</p>
-          <p className="text-sm text-neutral-300 text-center">
-            Integration replaces summation
-          </p>
-        </div>
-        <div className="space-y-2 text-sm mt-3">
-          <p className="text-neutral-300">This means:</p>
-          <ul className="ml-4 space-y-1 text-xs">
-            <li>• Single points have zero area → zero probability</li>
-            <li>• Only intervals have positive probability</li>
-            <li>• Total area under PDF must equal 1</li>
-          </ul>
-        </div>
-      </div>
-    )
+    title: "Compare a sample with a model",
+    content: <p>In the third step, enter the lower and upper limits or choose a symmetric interval. A sample fraction counts actual readings. The area under the normal curve gives a model probability.</p>
   },
   {
-    title: "Exploring Different Scales",
-    content: (
-      <div className="space-y-3">
-        <p className="text-base">Try these experiments:</p>
-        <div className="space-y-2 text-sm">
-          <div className="bg-blue-900/20 p-2 rounded border-l-4 border-blue-500">
-            <strong className="text-blue-400">Fine granularity:</strong>
-            <p className="text-xs text-neutral-400 mt-1">Set bins to 40-50, see smooth approximation</p>
-          </div>
-          <div className="bg-green-900/20 p-2 rounded border-l-4 border-green-500">
-            <strong className="text-green-400">Coarse granularity:</strong>
-            <p className="text-xs text-neutral-400 mt-1">Set bins to 5-10, see discrete-like behavior</p>
-          </div>
-          <div className="bg-purple-900/20 p-2 rounded border-l-4 border-purple-500">
-            <strong className="text-purple-400">Probability calculation:</strong>
-            <p className="text-xs text-neutral-400 mt-1">Select different intervals, compare areas</p>
-          </div>
-        </div>
-        <p className="text-sm text-cyan-400 mt-3">
-          🎯 <strong>Challenge:</strong> Find an interval with exactly 50% probability!
-        </p>
-      </div>
-    )
+    title: "Try a narrower interval",
+    content: <p>Set the lower limit to 0 and the upper limit to 0.1. Then change the upper limit to 0.0001. Why might there be no readings in a very narrow interval even when the model gives it positive probability?</p>
   }
 ];
 
@@ -144,7 +36,7 @@ export const tutorial_3_1_1 = [
             <p className="font-mono text-sm">∫_{'{'}-∞{'}'}^{'{'}∞{'}'} f(x)dx = 1</p>
           </div>
           <p className="text-sm text-neutral-400 text-center mt-2">
-            Density at a point × width = probability
+            For a narrow interval where the density is nearly constant, density × width approximates probability.
           </p>
         </div>
         <p className="text-xs text-neutral-500 mt-2">

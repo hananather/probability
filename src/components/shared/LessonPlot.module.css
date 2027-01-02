@@ -1,0 +1,94 @@
+.lab {
+  container-type: inline-size;
+  min-width: 0;
+  padding: clamp(16px, 2.1vw, 26px);
+  border: 1px solid #324154;
+  border-radius: 12px;
+  background: #111a29;
+  color: #d6e0ec;
+  font-size: .95rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.lab .question { color: #f7faff; font-weight: 620; font-size: clamp(1.1rem, 2.5cqi, 1.32rem); line-height: 1.35; }
+.prompt { margin: .35rem 0 1.2rem; color: #bfccda; max-width: 80ch; }
+.lab strong { font-weight: 630; color: #f2f7fc; }
+.lab .mint { color: #7debd4; }
+.lab .gold { color: #ffd28c; }
+.lab .violet { color: #c6afff; }
+.lab .subtle { color: #bccada; font-size: .87rem; }
+.pair { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(230px, 1fr); align-items: center; gap: clamp(18px, 3cqi, 36px); }
+.stack { display: grid; min-width: 0; gap: 1rem; }
+.chart { container-type: inline-size; min-width: 0; }
+.plot { width: 100%; height: auto; display: block; fill: #c2d0de; font-size: 14px; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.1rem; font-size: .85rem; color: #cfdaea; }
+.legend span { display: inline-flex; align-items: center; gap: .4rem; }
+.legend i { display: inline-block; height: 10px; width: 10px; background: currentColor; border-radius: 50%; }
+.legend i.bar { width: 15px; height: 9px; border-radius: 1px; }
+.legend i.line { width: 18px; height: 3px; border-radius: 1px; }
+.row, .between { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.between { justify-content: space-between; gap: .25rem .75rem; }
+.lab button {
+  appearance: none;
+  cursor: pointer;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  padding: .45rem .75rem;
+  font-size: .9rem;
+  font-weight: 550;
+  line-height: 1.35;
+  border: 1px solid #465875;
+  border-radius: 7px;
+  background: #1b2a40;
+  color: #e1e9f3;
+  touch-action: manipulation;
+}
+.lab button[aria-pressed="true"], .lab button.primary { color: #bbfff0; background: #16423e; border-color: #569b90; }
+.lab button:not(:disabled):hover { border-color: #9fbbd8; background: #273c54; }
+.lab button[aria-pressed="true"]:hover, .lab button.primary:hover { background: #20534e; border-color: #84e1cd; }
+.lab button:disabled { cursor: default; opacity: .58; }
+.lab :is(button,input,summary):focus-visible { outline: 2px solid #bffff2; outline-offset: 3px; }
+.lab input[type="range"] { display: block; width: 100%; height: 36px; margin: 0; cursor: pointer; accent-color: #75e4cf; }
+.lab input[type="number"] {
+  min-width: 0;
+  width: 5.6rem;
+  height: 42px;
+  padding: .4rem .5rem;
+  border-radius: 6px;
+  border: 1px solid #526687;
+  background: #0a1422;
+  color: #fff;
+  font-size: 1rem;
+  color-scheme: dark;
+}
+.lab input[aria-invalid="true"] { border-color: #ffae90; }
+.lab .error { margin-top: .4rem; color: #ffc7ac; font-size: .9rem; }
+.lab .result { font-weight: 630; font-size: 1.3rem; line-height: 1.35; }
+.note { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid #324154; color: #c7d5e5; }
+@container (max-width: 655px) {
+  .pair { grid-template-columns: 1fr; gap: 1rem; }
+  .chart { width: 100%; max-width: 520px; margin-inline: auto; }
+}
+@container (max-width: 400px) {
+  .plot { font-size: 17px; }
+  .lab button { font-size: .86rem; padding-inline: .6rem; }
+}
+@container (max-width: 320px) {
+  .plot { font-size: 19px; }
+  .legend { gap: .35rem .7rem; }
+}
+
+.choices { display: grid; gap: .4rem; }
+.lab .choices button { justify-content: space-between; text-align: left; }
+.lab .choices button span { color: #b7cde2; font-weight: 450; font-size: .86rem; }
+.lab .choices button[aria-pressed="true"] span { color: #9ee8d5; }
+.lab .equal { display: flex; flex-wrap: wrap; gap: .45rem; }
+.lab .equal button { flex: 1 0 auto; padding-inline: .45rem; }
+.shell :global(mjx-container[display="true"]) { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: .4em; }
+@media (max-width: 640px) {
+  .shell.shell { padding: 12px 0; background: transparent; box-shadow: none; }
+  .shell .lab { padding: 14px 12px; }
+}

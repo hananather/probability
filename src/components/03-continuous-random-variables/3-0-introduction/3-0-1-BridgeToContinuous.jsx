@@ -1,509 +1,162 @@
 'use client';
 
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { Card } from '../../ui/card';
-import { Button } from '../../ui/button';
+import React, { useMemo, useRef, useState } from 'react';
 import { VisualizationContainer } from '../../ui/VisualizationContainer';
-import { ProgressTracker } from '../../ui/ProgressTracker';
-import * as d3 from "@/utils/d3-utils";
-import { ProgressBar, ProgressNavigation } from '@/components/ui/ProgressBar';
-import { cn } from '../../../lib/utils';
+import { ProgressBar, ProgressNavigation } from '../../ui/ProgressBar';
 import { useMathJax } from '@/hooks/useMathJax';
+import { histogram, intervalStats } from '@/lib/statistics/measurementHistogram';
 import { tutorial_3_0_1 } from '@/tutorials/chapter3';
-import BackToHub from '../../ui/BackToHub';
+import MeasurementPlot from './MeasurementPlot';
+import styles from '../../shared/LessonPlot.module.css';
 
-// Memoized LaTeX component to prevent re-rendering
-const LaTeXFormula = React.memo(function LaTeXFormula({ formula, isBlock = false }) {
-  // Use MathJax hook with error handling
-  const contentRef = useMathJax([formula]);
-  
-  if (isBlock) {
-    return (
-      <div ref={contentRef} className="text-center my-2">
-        <div dangerouslySetInnerHTML={{ __html: `\\[${formula}\\]` }} />
-      </div>
-    );
-  }
-  
+const steps = [
+  ['What changes when you measure instead of count?',
+    'A coin can land heads or tails. A measurement error can fall anywhere along a scale. Each small tick below the bars marks one of 1,000 simulated errors.'],
+  ['Can a wider bar hold more readings even if it’s shorter?',
+    'Compare the highlighted bar with 5 bins and 10 bins. Its area gives the fraction of readings it contains. Select any bar to inspect it.'],
+  ['Does changing the bins change the probability?',
+    'Choose an interval, then change the number of bins. Compare the readings inside the interval with the shaded area under the model.'],
+  ['When do we add, and when do we integrate?',
+    'For a count, add the probabilities of the possible values. For a continuous measurement, integrate the density across the interval.'],
+];
+const percent = value => value > 0 && value < 0.00005 ? '<0.01%' : `${(100 * value).toFixed(2)}%`;
+
+const Comparison = React.memo(function Comparison() {
+  const ref = useRef(null);
+  useMathJax(ref, []);
   return (
-    <span ref={contentRef}>
-      <span dangerouslySetInnerHTML={{ __html: `\\(${formula}\\)` }} />
-    </span>
+    <div className="grid gap-4 sm:grid-cols-2 mt-4" ref={ref}>
+      <div className="min-w-0 text-center">
+        <strong>Discrete count</strong>
+        <div dangerouslySetInnerHTML={{ __html: '\\[P(a \\le X \\le b) = \\sum_{a \\le k \\le b}P(X=k)\\]' }} />
+      </div>
+      <div className="min-w-0 text-center">
+        <strong>Continuous measurement</strong>
+        <div dangerouslySetInnerHTML={{ __html: '\\[P(a \\le X \\le b) = \\int_a^b f(x)\\,dx\\]' }} />
+      </div>
+    </div>
   );
 });
 
-const BridgeToContinuous = () => {
-  // Constants
-  const MIN_BINS = 5;
-  const MAX_BINS = 50;
-  const DEFAULT_BINS = 10;
-  const SAMPLES_COUNT = 1000;
-  
-  const [currentStep, setCurrentStep] = useState(0);
-  const [binCount, setBinCount] = useState(DEFAULT_BINS);
-  const [showCurve, setShowCurve] = useState(false);
-  const [selectedRange, setSelectedRange] = useState({ start: -1, end: 1 });
-  
-  // Refs
-  const contentRef = useMathJax([currentStep]);
-  const sliderRef = useRef(null);
-  
-  // Handle keyboard navigation
-  const handleKeyDown = useCallback((e) => {
-    if (e.key === 'ArrowLeft' && currentStep > 0) {
-      e.preventDefault();
-      setCurrentStep(Math.max(0, currentStep - 1));
-    } else if (e.key === 'ArrowRight' && currentStep < 3) {  // 4 steps total (0-3)
-      e.preventDefault();
-      setCurrentStep(Math.min(3, currentStep + 1));
-    }
-  }, [currentStep]);
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyDown]);
-
-  // Generate sample data once on mount
-  const data = useMemo(() => {
-    // Generate normally distributed data
-    const samples = [];
-    for (let i = 0; i < SAMPLES_COUNT; i++) {
-      // Box-Muller transform for normal distribution
-      const u1 = Math.random();
-      const u2 = Math.random();
-      const z0 = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      samples.push(z0 * 0.5 + 0); // mean=0, std=0.5
-    }
-    return samples;
-  }, []); // Empty dependency array - generate only once
-
-  // Create histogram bins
-  const bins = d3.histogram()
-    .domain([-2, 2])
-    .thresholds(binCount);
-  const histogram = bins(data);
-
-  // Calculate probabilities
-  const discreteProb = useMemo(() => {
-    const totalCount = data.length;
-    const inRange = histogram.filter(bin => 
-      bin.x0 >= selectedRange.start && bin.x1 <= selectedRange.end
-    ).reduce((sum, bin) => sum + bin.length, 0);
-    return inRange / totalCount;
-  }, [histogram, selectedRange, data.length]);
-
-  const continuousProb = useMemo(() => {
-    // Standard normal CDF approximation
-    const phi = (x) => {
-      const a1 = 0.254829592;
-      const a2 = -0.284496736;
-      const a3 = 1.421413741;
-      const a4 = -1.453152027;
-      const a5 = 1.061405429;
-      const p = 0.3275911;
-      const sign = x < 0 ? -1 : 1;
-      x = Math.abs(x) / Math.sqrt(2);
-      const t = 1.0 / (1.0 + p * x);
-      const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
-      return 0.5 * (1.0 + sign * y);
-    };
-    
-    // Scale for our distribution (mean=0, std=0.5)
-    return phi(selectedRange.end / 0.5) - phi(selectedRange.start / 0.5);
-  }, [selectedRange]);
-
-  const steps = [
-    {
-      title: "Why can't we count heights?",
-      description: "Explore why exact values are impossible with continuous data"
-    },
-    {
-      title: "From bars to bins",
-      description: "See how histograms approximate continuous distributions"
-    },
-    {
-      title: "The density concept",
-      description: "Understand how area represents probability"
-    },
-    {
-      title: "Compare calculations",
-      description: "See the difference between summing and integrating"
-    }
-  ];
-
-  const DiscreteVisualization = () => (
-    <svg width="100%" height="300" viewBox="0 0 400 300">
-      <g transform="translate(40, 20)">
-        {/* Axes */}
-        <line x1="0" y1="250" x2="320" y2="250" stroke="currentColor" strokeWidth="2"/>
-        <line x1="0" y1="0" x2="0" y2="250" stroke="currentColor" strokeWidth="2"/>
-        
-        {/* Discrete bars */}
-        {currentStep === 0 && (
-          <>
-            <rect x="40" y="150" width="40" height="100" fill="#3b82f6" opacity="0.8"/>
-            <rect x="100" y="100" width="40" height="150" fill="#3b82f6" opacity="0.8"/>
-            <rect x="160" y="120" width="40" height="130" fill="#3b82f6" opacity="0.8"/>
-            <rect x="220" y="170" width="40" height="80" fill="#3b82f6" opacity="0.8"/>
-            
-            <text x="60" y="270" textAnchor="middle" className="text-xs" fill="white" style={{ fontFamily: 'monospace' }}>1</text>
-            <text x="120" y="270" textAnchor="middle" className="text-xs" fill="white" style={{ fontFamily: 'monospace' }}>2</text>
-            <text x="180" y="270" textAnchor="middle" className="text-xs" fill="white" style={{ fontFamily: 'monospace' }}>3</text>
-            <text x="240" y="270" textAnchor="middle" className="text-xs" fill="white" style={{ fontFamily: 'monospace' }}>4</text>
-            
-            <text x="160" y="290" textAnchor="middle" className="text-sm font-medium" fill="white">
-              Discrete: Countable outcomes
-            </text>
-          </>
-        )}
-        
-        {currentStep >= 1 && (
-          <>
-            {/* Histogram */}
-            {histogram.map((bin, i) => {
-              const barHeight = (bin.length / data.length) * 1000;
-              const barWidth = 320 / binCount;
-              const isSelected = bin.x0 >= selectedRange.start && bin.x1 <= selectedRange.end;
-              
-              return (
-                <rect
-                  key={i}
-                  x={i * barWidth}
-                  y={250 - barHeight}
-                  width={barWidth - 1}
-                  height={barHeight}
-                  fill={isSelected ? "#10b981" : "#3b82f6"}
-                  opacity="0.8"
-                />
-              );
-            })}
-            
-            <text x="160" y="290" textAnchor="middle" className="text-sm font-medium" fill="white">
-              Histogram: {binCount} bins
-            </text>
-          </>
-        )}
-      </g>
-    </svg>
-  );
-
-  const ContinuousVisualization = () => {
-    const xScale = d3.scaleLinear().domain([-2, 2]).range([0, 320]);
-    const yScale = d3.scaleLinear().domain([0, 0.8]).range([250, 0]);
-    
-    // Normal distribution PDF
-    const pdf = (x) => {
-      const sigma = 0.5;
-      return (1 / (sigma * Math.sqrt(2 * Math.PI))) * 
-        Math.exp(-0.5 * Math.pow(x / sigma, 2));
-    };
-    
-    // Generate curve points
-    const curvePoints = d3.range(-2, 2.01, 0.01).map(x => ({
-      x: xScale(x),
-      y: yScale(pdf(x))
-    }));
-    
-    const lineGenerator = d3.line()
-      .x(d => d.x)
-      .y(d => d.y)
-      .curve(d3.curveNatural);
-    
-    // Area under curve for selected range
-    const areaPoints = d3.range(selectedRange.start, selectedRange.end + 0.01, 0.01)
-      .filter(x => x >= -2 && x <= 2)
-      .map(x => ({
-        x: xScale(x),
-        y: yScale(pdf(x))
-      }));
-    
-    const areaPath = d3.area()
-      .x(d => d.x)
-      .y0(yScale(0))
-      .y1(d => d.y)
-      .curve(d3.curveNatural);
-    
-    return (
-      <svg width="100%" height="300" viewBox="0 0 400 300">
-        <g transform="translate(40, 20)">
-          {/* Axes */}
-          <line x1="0" y1="250" x2="320" y2="250" stroke="currentColor" strokeWidth="2"/>
-          <line x1="0" y1="0" x2="0" y2="250" stroke="currentColor" strokeWidth="2"/>
-          
-          {/* Show continuous curve at all steps */}
-          {currentStep === 0 ? (
-            <>
-              {/* Step 0: Show smooth curve with explanation */}
-              <path
-                d={lineGenerator(curvePoints)}
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                opacity="0.6"
-                style={{ transition: 'all 0.5s ease' }}
-              />
-              <text x="160" y="100" textAnchor="middle" className="text-sm text-white" fill="white">
-                Smooth curve represents
-              </text>
-              <text x="160" y="120" textAnchor="middle" className="text-sm text-white" fill="white">
-                infinite possible values
-              </text>
-            </>
-          ) : (
-            <>
-              {/* Steps 1+: Show interactive curve */}
-              {/* Area under curve for steps 2+ */}
-              {currentStep >= 2 && (
-                <path
-                  d={areaPath(areaPoints)}
-                  fill="#10b981"
-                  opacity="0.3"
-                />
-              )}
-              
-              {/* Always show the normal curve for steps 1+ */}
-              <path
-                d={lineGenerator(curvePoints)}
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="3"
-                style={{ transition: 'all 0.5s ease' }}
-              />
-              
-              {/* Labels for advanced steps */}
-              {currentStep >= 2 && (
-                <>
-                  <text x="-10" y="10" textAnchor="end" className="text-xs" fill="white" style={{ fontStyle: 'italic' }}>f(x)</text>
-                  <text x="320" y="265" className="text-xs" fill="white" style={{ fontStyle: 'italic' }}>x</text>
-                </>
-              )}
-            </>
-          )}
-          
-          <text x="160" y="290" textAnchor="middle" className="text-sm font-medium text-white" fill="white">
-            Continuous: Infinite possibilities
-          </text>
-        </g>
-      </svg>
-    );
-  };
-
-
-  const StepContent = () => {
-    switch(currentStep) {
-      case 0:
-        return (
-          <div className="space-y-4">
-            <div className="bg-blue-900 p-4 rounded-lg">
-              <h3 className="font-semibold mb-2">The Measurement Problem</h3>
-              <p className="text-sm">
-                What's the probability that someone is exactly <span className="font-mono">170.000000…</span> cm tall? 
-                With infinite decimal places, the probability of any exact value is effectively zero!
-              </p>
-            </div>
-            <div className="text-sm space-y-2">
-              <p>• Discrete: "How many heads in <span className="font-mono">10</span> flips?"</p>
-              <p>• Continuous: "What's your exact height?"</p>
-            </div>
-          </div>
-        );
-      
-      case 1:
-        return (
-          <div className="space-y-4">
-            <div className="bg-blue-900 p-4 rounded-lg">
-              <h3 className="font-semibold mb-2">Grouping into Bins</h3>
-              <p className="text-sm">
-                We can approximate continuous data by grouping it into bins. 
-                Drag the slider to see how bin count affects the shape!
-              </p>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center gap-3">
-                <label htmlFor="bin-slider" className="text-sm font-medium whitespace-nowrap">
-                  Number of bins:
-                </label>
-                <input
-                  id="bin-slider"
-                  type="range"
-                  min={MIN_BINS}
-                  max={MAX_BINS}
-                  step={1}
-                  value={binCount}
-                  onInput={(e) => setBinCount(Number(e.target.value))}
-                  className="flex-1"
-                />
-                <span className="text-sm font-mono min-w-[2rem] text-right">{binCount}</span>
-              </div>
-            </div>
-            <p className="text-sm text-gray-400 mt-2">
-              Notice how more bins make the histogram approach a smooth curve!
-            </p>
-          </div>
-        );
-      
-      case 2:
-        return (
-          <div className="space-y-4">
-            <div className="bg-blue-900 p-4 rounded-lg">
-              <h3 className="font-semibold mb-2">Probability = Area</h3>
-              <p className="text-sm">
-                With continuous distributions, we find probability by calculating 
-                the area under the curve for a range of values.
-              </p>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="text-sm font-medium">Select range:</label>
-                <div className="flex gap-2 mt-1">
-                  <input
-                    type="number"
-                    value={selectedRange.start}
-                    onChange={(e) => {
-                      const value = parseFloat(e.target.value);
-                      if (!isNaN(value) && value < selectedRange.end) {
-                        setSelectedRange(prev => ({
-                          ...prev,
-                          start: Math.max(-2, Math.min(2, value))
-                        }));
-                      }
-                    }}
-                    className="w-20 px-2 py-1 rounded bg-gray-800 text-sm"
-                    step="0.1"
-                    min="-2"
-                    max="2"
-                  />
-                  <span className="self-center">to</span>
-                  <input
-                    type="number"
-                    value={selectedRange.end}
-                    onChange={(e) => {
-                      const value = parseFloat(e.target.value);
-                      if (!isNaN(value) && value > selectedRange.start) {
-                        setSelectedRange(prev => ({
-                          ...prev,
-                          end: Math.max(-2, Math.min(2, value))
-                        }));
-                      }
-                    }}
-                    className="w-20 px-2 py-1 rounded bg-gray-800 text-sm"
-                    step="0.1"
-                    min="-2"
-                    max="2"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      
-      case 3:
-        return (
-          <div className="space-y-4">
-            <div className="bg-blue-900 p-4 rounded-lg">
-              <h3 className="font-semibold mb-2">Sum vs Integral</h3>
-              <div className="grid grid-cols-2 gap-4 mt-3">
-                <div>
-                  <p className="text-xs font-medium mb-1">Discrete (Sum):</p>
-                  <LaTeXFormula key="discrete-sum" formula={`P = \\sum_{x \\in S} p(x)`} isBlock={true} />
-                </div>
-                <div>
-                  <p className="text-xs font-medium mb-1">Continuous (Integral):</p>
-                  <LaTeXFormula key="continuous-integral" formula={`P = \\int_a^b f(x)dx`} isBlock={true} />
-                </div>
-              </div>
-            </div>
-            
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span>Histogram approximation:</span>
-                <span className="font-mono">{(discreteProb * 100).toFixed(1)}%</span>
-              </div>
-              <div className="flex justify-between">
-                <span>True probability:</span>
-                <span className="font-mono">{(continuousProb * 100).toFixed(1)}%</span>
-              </div>
-              <div className="flex justify-between text-xs text-gray-400">
-                <span>Difference:</span>
-                <span className="font-mono">
-                  {Math.abs(discreteProb - continuousProb).toFixed(4)}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      
-      default:
-        return null;
-    }
-  };
+export default function BridgeToContinuous() {
+  const [step, setStep] = useState(0);
+  const [{ size, animateBars }, setSize] = useState({ size: 10, animateBars: false });
+  const [{ fields, animateBounds }, setRange] = useState({ fields: ['-0.4', '0.4'], animateBounds: false });
+  const [focusX, setFocus] = useState(0);
+  const bins = useMemo(() => histogram(size), [size]);
+  const active = Math.min(size - 1, Math.floor((focusX + 2) * size / 4));
+  const selected = bins[active];
+  const select = index => setFocus((bins[index].left + bins[index].right) / 2);
+  const [lower, upper] = fields.map(Number);
+  const valid = fields.every(v => v !== '' && Number.isFinite(Number(v))) &&
+    lower >= -2 && upper <= 2 && lower < upper;
+  const interval = step >= 2 && valid ? [lower, upper] : null;
+  const stats = useMemo(() => valid ? intervalStats(lower, upper) : null, [valid, lower, upper]);
 
   return (
-    <VisualizationContainer
-      title="Bridge to Continuous Random Variables"
-      description="Understanding the transition from discrete to continuous distributions"
-      tutorialSteps={tutorial_3_0_1}
-      tutorialKey="bridge-to-continuous-3-0-1"
-    >
-      <BackToHub />
-      <div ref={contentRef} className="space-y-6">
-        {/* Progress Bar */}
-        <ProgressBar 
-          current={currentStep + 1}
-          total={steps.length}
-          label="Learning Progress"
-          variant="purple"
-        />
-        
-        {/* Navigation Buttons */}
-        <ProgressNavigation
-          current={currentStep + 1}
-          total={steps.length}
-          onPrevious={() => setCurrentStep(Math.max(0, currentStep - 1))}
-          onNext={() => setCurrentStep(Math.min(steps.length - 1, currentStep + 1))}
-          variant="purple"
-        />
-        
-        {/* Keyboard Hint */}
-        <div className="mt-2 text-center">
-          <p className="text-xs text-neutral-500">
-            Tip: Use <kbd className="px-2 py-1 bg-neutral-800 rounded text-neutral-300">←</kbd> and{' '}
-            <kbd className="px-2 py-1 bg-neutral-800 rounded text-neutral-300">→</kbd> arrow keys to navigate
-          </p>
-        </div>
-        
-        {/* Step info */}
-        <div className="text-center mb-4">
-          <h3 className="text-sm font-semibold">{steps[currentStep].title}</h3>
-          <p className="text-xs text-gray-400">{steps[currentStep].description}</p>
-        </div>
-        
-        <div className="grid lg:grid-cols-2 gap-4">
-          {/* Discrete Side */}
-          <Card className="p-4">
-            <h3 className="text-sm font-semibold mb-3 text-center">
-              Discrete Approach
-            </h3>
-            <DiscreteVisualization />
-          </Card>
-          
-          {/* Continuous Side */}
-          <Card className="p-4">
-            <h3 className="text-sm font-semibold mb-3 text-center">
-              Continuous Approach
-            </h3>
-            <ContinuousVisualization />
-          </Card>
-        </div>
-        
-        {/* Step Content */}
-        <Card className="p-4">
-          <StepContent />
-        </Card>
+    <VisualizationContainer className={styles.shell} title="From counts to measurements"
+      tutorialSteps={tutorial_3_0_1} tutorialKey="bridge-to-continuous-3-0-1">
+      <div>
+        <ProgressBar current={step + 1} total={steps.length} label="From histograms to probability" variant="purple" />
+        <ProgressNavigation current={step + 1} total={steps.length} variant="purple"
+          onPrevious={() => setStep(step - 1)} onNext={() => setStep(step + 1)} />
       </div>
+      <section className={styles.lab} aria-label="Measurement errors">
+        <h3 className={styles.question} aria-live="polite">{steps[step][0]}</h3>
+        <p className={styles.prompt}>{steps[step][1]}</p>
+        <div className={styles.pair}>
+          <MeasurementPlot bins={bins} active={step === 1 ? active : null} interval={interval}
+            animateBars={animateBars} animateBounds={animateBounds} onSelect={step === 1 ? select : undefined} />
+          <div className={styles.stack}>
+            <div>
+              <div className={styles.between}>
+                <label htmlFor="bin-slider">Number of bins</label>
+                <strong className={styles.violet}>{size}</strong>
+              </div>
+              <input type="range" min="5" max="50" step="1" id="bin-slider" value={size}
+                onChange={e => setSize({ size: e.target.valueAsNumber, animateBars: false })} />
+              <div className={styles.equal}>
+                {[5,10,20,50].map(value => (
+                  <button key={value} type="button" aria-pressed={size === value} aria-label={`${value} bins`}
+                    onClick={() => setSize({ size: value, animateBars: true })}>{value}</button>
+                ))}
+              </div>
+            </div>
+            {step === 0 && (
+              <p role="status">
+                Each bin spans <strong className={styles.violet}>{(4 / size).toFixed(3)} mm</strong>.
+                The same 1,000 readings go into {size} bins. Compare 5 bins with 50.
+              </p>
+            )}
+            {step === 1 && (
+              <div>
+                <div className={styles.between}>
+                  <label htmlFor="inspected-bin">Selected bin</label>
+                  <strong className={styles.gold}>{active + 1} of {size}</strong>
+                </div>
+                <input type="range" min="1" max={size} id="inspected-bin" value={active + 1}
+                  onChange={e => select(e.target.valueAsNumber - 1)} />
+                <p role="status">
+                  <strong className={styles.gold}>{selected.count} readings</strong> from {selected.left.toFixed(3)} to {selected.right.toFixed(3)} mm.
+                  {' '}That’s {(selected.count / 10).toFixed(1)}% of the sample.
+                </p>
+              </div>
+            )}
+            {step >= 2 && (
+              <div className={styles.stack}>
+                <div>
+                  <div className={styles.row}>
+                    {['Lower limit', 'Upper limit'].map((label, i) => (
+                      <label key={label} className="grid gap-1">
+                        <span className={styles.subtle}>{label}</span>
+                        <input type="number" min="-2" max="2" step="any" value={fields[i]}
+                          aria-invalid={!valid} aria-describedby={valid ? undefined : 'interval-error'}
+                          onChange={e => setRange({ fields: fields.map((v, j) => j === i ? e.target.value : v), animateBounds: false })} />
+                      </label>
+                    ))}
+                  </div>
+                  {!valid && <p id="interval-error" role="alert" className={styles.error}>
+                    Enter two values between −2 and 2, with the lower limit first.
+                  </p>}
+                </div>
+                <div className={styles.equal}>
+                  {[0.4,0.5,1].map(limit => (
+                    <button type="button" key={limit} aria-label={`From −${limit} to ${limit}`}
+                      aria-pressed={valid && lower === -limit && upper === limit}
+                      onClick={() => setRange({ fields: [String(-limit), String(limit)], animateBounds: true })}>
+                      ±{limit}
+                    </button>
+                  ))}
+                </div>
+                {stats && (
+                  <div role="status">
+                    <div className={styles.between}>
+                      <span>{stats.count} of 1,000 readings</span>
+                      <strong className={styles.violet}>{percent(stats.fraction)}</strong>
+                    </div>
+                    <div className={styles.between}>
+                      <span>Normal model</span>
+                      <strong className={styles.mint}>{percent(stats.probability)}</strong>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <div className={styles.note}>
+          {step === 0 && 'The normal curve models errors with mean 0 and standard deviation 0.5 mm. Narrower bins can reveal more detail and more random variation.'}
+          {step === 1 && <>Density is the sample fraction divided by bin width. Here the height is <strong>
+            {(selected.count / 1000).toFixed(3)} ÷ (4/{size}) = {Number(selected.height.toFixed(5))}
+          </strong> per mm. The areas of all the bars add up to 1.</>}
+          {step === 2 && 'The sample count uses individual readings, even when a limit cuts through a bin. The count and the shaded area stay fixed when you change the bin width.'}
+          {step === 3 && <>
+            A single point has zero area under a continuous density. A rounded reading, such as 0.5 mm to the nearest tenth,
+            represents a whole interval of measurement errors.
+            <Comparison />
+          </>}
+        </div>
+      </section>
     </VisualizationContainer>
   );
-};
-
-export default BridgeToContinuous;
+}

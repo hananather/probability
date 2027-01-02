@@ -25,7 +25,7 @@ const KeyConceptsCard = React.memo(() => {
   const concepts = [
     { term: "Null Hypothesis", definition: "The claim we test", latex: "H_0: \\mu = \\mu_0" },
     { term: "Test Statistic", definition: "Standardized evidence", latex: "Z = \\frac{\\bar{X} - \\mu_0}{\\sigma/\\sqrt{n}}" },
-    { term: "p-value", definition: "Probability of extreme data", latex: "P(|Z| > z_{obs} | H_0)" },
+    { term: "Two-sided p-value", definition: "Both tails under the null", latex: "P(|Z| \\ge |z_{obs}| \\mid H_0)" },
     { term: "Power", definition: "Detecting true effects", latex: "1 - \\beta" },
   ];
   
